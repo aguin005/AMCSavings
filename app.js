@@ -2,7 +2,7 @@
   // The page and this script are cached separately, so right after an update a browser can pair
   // an old cached page with this script. Reload once to get the matching page rather than run
   // against markup this script doesn't know. Keep BUILD equal to data-build in index.html.
-  const BUILD = '9';
+  const BUILD = '11';
   try {
     if(document.documentElement.getAttribute('data-build') !== BUILD){
       // A reload has just re-checked the page with the server, so another one can't help
@@ -969,10 +969,13 @@
   const MONTH_LABELS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
   const MONTH_NAMES = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 
-  // Movies by Month and When You Watch: hover a bar (or reach it with Tab) for a quick look at its titles,
-  // click or tap it to pin the full list under the chart. bars holds each bar's movies by its data-key.
+  // Movies by Month, Savings by Month and When You Watch: hover a bar (or reach it with Tab) for a quick look,
+  // click or tap it to pin the details under the chart. bars holds each bar's details by its data-key:
+  // { label, phrase, movies } plus, for a bar about money, tipValue and tipLines for the hover tip and
+  // headingHtml and noteHtml for the pinned details.
   const barCharts = {
     month: { selected: null, bars: new Map(), detailId: 'monthDetail' },
+    savings: { selected: null, bars: new Map(), detailId: 'savingsDetail' },
     hour: { selected: null, bars: new Map(), detailId: 'hourDetail' }
   };
   const TIP_MAX = 6; // titles listed in a hover tip before "+ N more"
@@ -1015,9 +1018,10 @@
     box.hidden = false;
     box.innerHTML = `
       <div class="bar-detail-head">
-        <div class="bar-detail-heading"><strong>${plural(bar.movies.length, 'movie')}</strong> ${escapeHtml(bar.phrase)}</div>
+        <div class="bar-detail-heading">${bar.headingHtml || `<strong>${plural(bar.movies.length, 'movie')}</strong> ${escapeHtml(bar.phrase)}`}</div>
         <button type="button" class="bar-detail-close" data-close="${name}" aria-label="Close this list">&times;</button>
       </div>
+      ${bar.noteHtml || ''}
       <ul class="bar-detail-list">${bar.movies.map(m => {
         const poster = m.posterPath ? `<img src="${TMDB_IMG}${m.posterPath}" alt="" loading="lazy">` : '<span class="bar-detail-noposter"></span>';
         const meta = [fmtDay(m.date, name === 'hour'), m.time ? fmtTime(m.time) : '', m.theater || ''].filter(Boolean).map(escapeHtml).join(' · ');
@@ -1055,18 +1059,21 @@
       el.textContent = text;
       parent.appendChild(el);
     };
-    add(barTip, 'div', 'bar-tip-value', plural(bar.movies.length, 'movie'));
+    add(barTip, 'div', 'bar-tip-value', bar.tipValue || plural(bar.movies.length, 'movie'));
     add(barTip, 'div', 'bar-tip-label', bar.label);
     const list = document.createElement('ul');
     list.className = 'bar-tip-list';
-    bar.movies.slice(0, TIP_MAX).forEach(m => add(list, 'li', '', m.title || 'Untitled'));
-    if(bar.movies.length > TIP_MAX) add(list, 'li', 'bar-tip-more', `+ ${bar.movies.length - TIP_MAX} more`);
+    if(bar.tipLines) bar.tipLines.forEach(line => add(list, 'li', '', line));
+    else {
+      bar.movies.slice(0, TIP_MAX).forEach(m => add(list, 'li', '', m.title || 'Untitled'));
+      if(bar.movies.length > TIP_MAX) add(list, 'li', 'bar-tip-more', `+ ${bar.movies.length - TIP_MAX} more`);
+    }
     barTip.appendChild(list);
-    if(chart.selected !== btn.dataset.key) add(barTip, 'div', 'bar-tip-hint', 'Click for the full list');
+    if(chart.selected !== btn.dataset.key) add(barTip, 'div', 'bar-tip-hint', bar.tipLines ? 'Click for details' : 'Click for the full list');
     barTip.hidden = false;
-    // Centered over the column, above its count, kept on screen; under the column if there's no room above
+    // Centered over the column, above its count (or its top), kept on screen; under the column if there's no room above
     const col = btn.getBoundingClientRect();
-    const countTop = btn.querySelector('.month-bar-count').getBoundingClientRect().top;
+    const countTop = (btn.querySelector('.month-bar-count') || btn).getBoundingClientRect().top;
     const w = barTip.offsetWidth, h = barTip.offsetHeight;
     const left = Math.max(8, Math.min(col.left + col.width / 2 - w / 2, window.innerWidth - w - 8));
     const top = countTop - h - 6 >= 8 ? countTop - h - 6 : col.bottom + 6;
@@ -1078,7 +1085,7 @@
     barTip.hidden = true;
   }
   const isFocusVisible = (el) => { try { return el.matches(':focus-visible'); } catch(e){ return true; } };
-  ['monthPanel', 'showtimeStats'].forEach(id => {
+  ['monthPanel', 'savingsPanel', 'showtimeStats'].forEach(id => {
     const root = $(id);
     if(!root) return; // an older cached page without this panel's id
     // Mouse and pen only: a tap on a phone pins the list instead
@@ -1197,6 +1204,148 @@
       selectedYear = years[idx - 1];
       renderMonthChart(loadMovies());
     }
+  });
+
+  // Savings by Month: each month's ticket value minus the membership bills dated in it.
+  // Bars above the zero line are months you came out ahead, below it months the membership cost more.
+  let savingsYear = null; // year shown in the savings chart
+  const signedMoney = (n) => `${n > 0 ? '+' : n < 0 ? '-' : ''}${fmtMoney(Math.abs(n))}`;
+  const signedWhole = (n) => `${n > 0 ? '+' : n < 0 ? '-' : ''}$${Math.round(Math.abs(n)).toLocaleString('en-US')}`;
+
+  // Every membership bill so far, by month: 'YYYY-MM' -> { count, cost }
+  function billsByMonth(periods){
+    const months = new Map();
+    periods.forEach(p => {
+      const start = parseDate(p.start);
+      if(!start) return;
+      const total = periodCycles(p).count;
+      for(let k = 0; k < total; k++){
+        const d = billDateInMonth(start.getFullYear(), start.getMonth() + k, start.getDate());
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        const b = months.get(key) || { count: 0, cost: 0 };
+        b.count += 1;
+        b.cost += parseFloat(p.price) || 0;
+        months.set(key, b);
+      }
+    });
+    return months;
+  }
+
+  function computeSavings(movies, periods, year){
+    const bills = billsByMonth(periods);
+    const tickets = new Map(); // 'YYYY-MM' -> { value, movies }
+    movies.forEach(m => {
+      if(!parseDate(m.date)) return;
+      const key = m.date.slice(0, 7);
+      const t = tickets.get(key) || { value: 0, movies: [] };
+      t.value += Number(m.price || 0) + Number(m.fee || 0);
+      t.movies.push(m);
+      tickets.set(key, t);
+    });
+    const years = [...new Set([...bills.keys(), ...tickets.keys()].map(k => Number(k.slice(0, 4))))].sort((a, b) => b - a);
+    if(year === null || !years.includes(year)) year = years[0] ?? null;
+    let running = 0;
+    const months = MONTH_NAMES.map((name, i) => {
+      const key = `${year}-${String(i + 1).padStart(2, '0')}`;
+      const t = tickets.get(key) || { value: 0, movies: [] };
+      const b = bills.get(key) || { count: 0, cost: 0 };
+      const net = t.value - b.cost;
+      running += net;
+      return { i, key, name: `${name} ${year}`, tickets: t.value, movies: t.movies, bills: b.cost, billCount: b.count,
+        net, running, hasData: t.movies.length > 0 || b.count > 0 };
+    });
+    return { years, year, months };
+  }
+
+  function renderSavingsChart(movies, periods){
+    const box = $('savingsChart');
+    if(!box) return; // an older cached page without this panel
+    const { years, year, months } = computeSavings(movies, periods, savingsYear);
+    savingsYear = year;
+    barCharts.savings.bars = new Map();
+    const nav = $('savingsNav');
+    if(!years.length){
+      $('savingsSummary').innerHTML = '';
+      box.innerHTML = '<div class="empty-state">Log a movie or add a billing period to see how much you save each month.</div>';
+      box.style.height = '';
+      nav.style.display = 'none';
+      applyBarSelection('savings');
+      return;
+    }
+
+    const active = months.filter(m => m.hasData);
+    const total = active.reduce((s, m) => s + m.net, 0);
+    const ahead = active.filter(m => m.net > 0).length;
+    const behind = active.filter(m => m.net < 0).length;
+    const best = active.reduce((b, m) => !b || m.net > b.net ? m : b, null);
+    const worst = active.reduce((w, m) => !w || m.net < w.net ? m : w, null);
+    const billed = months.some(m => m.billCount);
+    $('savingsSummary').innerHTML = `
+      <div class="highlight">
+        <div class="highlight-label">${year} net</div>
+        <div class="highlight-name">${signedMoney(total)}</div>
+        <div class="highlight-detail">${plural(ahead, 'month')} ahead · ${behind} behind${best.net > 0 ? ` · best: ${MONTH_NAMES[best.i]}, ${signedMoney(best.net)}` : ''}</div>
+      </div>`;
+
+    // One scale for both directions: the zero line sits where the tallest gain and the deepest loss meet
+    const PLOT = 140, TOP = 20, BOTTOM = 20, AXIS = 24;
+    const height = TOP + PLOT + BOTTOM + AXIS;
+    const maxGain = Math.max(0, ...active.map(m => m.net));
+    const maxLoss = Math.max(0, ...active.map(m => -m.net));
+    const span = maxGain + maxLoss || 1;
+    const zeroY = TOP + (maxGain + maxLoss ? PLOT * maxGain / span : PLOT / 2);
+    const now = new Date();
+    box.style.height = `${height}px`;
+    box.innerHTML = `<div class="sv-zero" style="top:${zeroY}px" aria-hidden="true"></div>` + months.map(m => {
+      const future = year > now.getFullYear() || (year === now.getFullYear() && m.i > now.getMonth());
+      const label = `<span class="month-bar-label sv-label${future && !m.hasData ? ' future' : ''}">${MONTH_LABELS[m.i]}</span>`;
+      if(!m.hasData) return `<div class="month-bar-col sv-col">${label}</div>`;
+      const h = m.net ? Math.max(3, PLOT * Math.abs(m.net) / span) : 2;
+      const up = m.net >= 0;
+      const place = (offset) => up ? `bottom:${height - zeroY + offset}px` : `top:${zeroY + offset}px`;
+      // Only the best and worst months get a number on the chart; every month's is in its tip
+      const tagged = (m === best && m.net > 0) || (m === worst && m.net < 0);
+      barCharts.savings.bars.set(m.key, {
+        label: m.name,
+        movies: newestFirst(m.movies),
+        tipValue: signedMoney(m.net),
+        tipLines: [
+          `Tickets ${fmtMoney(m.tickets)} · ${plural(m.movies.length, 'movie')}`,
+          m.billCount ? `Membership -${fmtMoney(m.bills)}${m.billCount > 1 ? ` · ${m.billCount} bills` : ''}` : 'No membership bill',
+          `${year} so far ${signedMoney(m.running)}`
+        ],
+        headingHtml: `<strong>${signedMoney(m.net)}</strong> in ${m.name}`,
+        noteHtml: `<dl class="sv-breakdown">
+          <div><dt>Tickets</dt><dd>${fmtMoney(m.tickets)} · ${plural(m.movies.length, 'movie')}</dd></div>
+          <div><dt>Membership</dt><dd>${m.billCount ? `-${fmtMoney(m.bills)} · ${plural(m.billCount, 'bill')}` : 'No bill this month'}</dd></div>
+          <div><dt>${year} so far</dt><dd>${signedMoney(m.running)}</dd></div>
+        </dl>`
+      });
+      return `<button type="button" class="month-bar-col sv-col bar-hit" data-chart="savings" data-key="${m.key}" aria-expanded="false"
+          aria-controls="savingsDetail" aria-label="${escapeAttr(`${m.name}: ${signedMoney(m.net)}`)}">
+        ${tagged ? `<span class="sv-val" style="${place(h + 3)}">${signedWhole(m.net)}</span>` : ''}
+        <span class="sv-bar ${m.net > 0 ? 'gain' : m.net < 0 ? 'loss' : 'even'}" style="${place(0)}; height:${h}px"></span>
+        ${label}
+      </button>`;
+    }).join('');
+    applyBarSelection('savings');
+    $('savingsHint').textContent = billed ? '' : `No membership bills in ${year}. Add your billing periods under Subscription Details to subtract them.`;
+
+    $('savingsYearLabel').textContent = year;
+    const idx = years.indexOf(year);
+    nav.style.display = years.length > 1 ? 'flex' : 'none';
+    $('savingsPrevBtn').disabled = idx >= years.length - 1;
+    $('savingsNextBtn').disabled = idx <= 0;
+  }
+  [['savingsPrevBtn', 1], ['savingsNextBtn', -1]].forEach(([id, step]) => {
+    if(!$(id)) return;
+    $(id).addEventListener('click', () => {
+      const { years } = computeSavings(loadMovies(), loadSub().periods, savingsYear);
+      const next = years[years.indexOf(savingsYear) + step];
+      if(next === undefined) return;
+      savingsYear = next;
+      renderSavingsChart(loadMovies(), loadSub().periods);
+    });
   });
 
   // Showtimes before 5 AM count toward the night before, so a 12:30 AM show sits after 11 PM
@@ -1324,6 +1473,7 @@
     $('statTicketValue').textContent = fmtMoney(ticketValue);
     $('statSubCost').textContent = fmtMoney(subCost);
     renderMonthChart(movies);
+    renderSavingsChart(movies, sub.periods);
     renderShowtimeStats(movies);
     renderLocationStats(movies);
     renderSeatMap(movies);
@@ -1350,6 +1500,7 @@
 
     document.title = movies.length && net >= 0 ? `${fmtMoney(net)} saved | AMC Savings` : 'AMC Savings';
     showTrend(movies.length === 0 ? 'none' : (net >= 0 ? 'up' : 'down'), net);
+    renderWrappedButton(movies);
 
     // Render stubs, newest first
     const list = $('stubList');
@@ -1615,6 +1766,495 @@
       if(e.key === 'Enter' && !e.defaultPrevented){ e.preventDefault(); $('addMovieBtn').click(); }
     });
   });
+
+  // ===== Wrapped: one year at the movies told as a story of slides, like Spotify Wrapped =====
+  const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const PERSONAS = {
+    'Morning': { name: 'The Early Bird', blurb: 'First show of the day and the whole theater to yourself. You know the secret.' },
+    'Afternoon': { name: 'The Matinee Regular', blurb: 'Sunshine outside, the big screen inside. Afternoons are made for movies.' },
+    'Evening': { name: 'The Prime-Time Regular', blurb: 'Dinner, then a movie. You go when the big shows go.' },
+    'Late night': { name: 'The Night Owl', blurb: 'The later the showtime, the better the movie. The city sleeps and you are at the movies.' }
+  };
+  const WRAPPED_MAX_ROWS = 7; // stats on the summary card, so the saved picture never runs out of room
+
+  // Years with dated movies, newest first
+  function wrappedYears(movies){
+    return [...new Set(movies.map(m => parseDate(m.date)).filter(Boolean).map(d => d.getFullYear()))].sort((a, b) => b - a);
+  }
+  // Days since 1970 by calendar date, so daylight saving can't move a day into another week.
+  // 1970-01-01 was a Thursday, so adding 3 starts every week on a Monday.
+  const dayNumber = (d) => Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
+  const weekNumber = (d) => Math.floor((dayNumber(d) + 3) / 7);
+  const ranked = (counts) => [...counts.entries()].sort((a, b) => b[1] - a[1]); // ties keep their first-seen order
+  const bump = (counts, key) => counts.set(key, (counts.get(key) || 0) + 1);
+
+  // The membership bills dated inside the year
+  function billsInYear(periods, year){
+    let count = 0, cost = 0;
+    billsByMonth(periods).forEach((b, key) => {
+      if(!key.startsWith(`${year}-`)) return;
+      count += b.count;
+      cost += b.cost;
+    });
+    return { count, cost };
+  }
+
+  function computeWrapped(year){
+    const movies = loadMovies()
+      .filter(m => { const d = parseDate(m.date); return d && d.getFullYear() === year; })
+      .sort((a, b) => `${a.date} ${a.time || ''}`.localeCompare(`${b.date} ${b.time || ''}`)); // oldest first
+    const w = { year, movies, count: movies.length };
+    w.ticketValue = movies.reduce((s, m) => s + Number(m.price || 0) + Number(m.fee || 0), 0);
+    w.fees = movies.reduce((s, m) => s + Number(m.fee || 0), 0);
+    const bills = billsInYear(loadSub().periods, year);
+    w.bills = bills.count;
+    w.subCost = bills.cost;
+    w.net = w.ticketValue - w.subCost;
+    w.minutes = movies.reduce((s, m) => s + (Number(m.runtime) || 0), 0);
+    w.withRuntime = movies.filter(m => Number(m.runtime) > 0).length;
+    w.posters = movies.filter(m => m.posterPath).map(m => m.posterPath);
+
+    // When: months, weekdays, the biggest day, and the longest run of weeks with a movie
+    w.months = new Array(12).fill(0);
+    w.weekdays = new Array(7).fill(0);
+    const days = new Map(), weeks = new Map();
+    movies.forEach(m => {
+      const d = parseDate(m.date);
+      w.months[d.getMonth()] += 1;
+      w.weekdays[d.getDay()] += 1;
+      bump(days, m.date);
+      const week = weekNumber(d);
+      if(!weeks.has(week)) weeks.set(week, []);
+      weeks.get(week).push(m);
+    });
+    w.topMonthCount = Math.max(...w.months);
+    w.topMonths = w.months.map((c, i) => c === w.topMonthCount ? i : -1).filter(i => i >= 0);
+    w.topWeekdayCount = Math.max(...w.weekdays);
+    w.topWeekdays = w.weekdays.map((c, i) => c === w.topWeekdayCount ? i : -1).filter(i => i >= 0);
+    const [bestDate, bestCount] = ranked(days)[0]; // the earliest day with the most movies
+    w.bestDay = { date: bestDate, count: bestCount };
+    const weekList = [...weeks.keys()].sort((a, b) => a - b);
+    let streak = { length: 0 }, runStart = 0;
+    weekList.forEach((week, i) => {
+      if(i === 0 || week !== weekList[i - 1] + 1) runStart = i;
+      if(i - runStart + 1 > streak.length) streak = { length: i - runStart + 1, from: weekList[runStart], to: week };
+    });
+    w.streak = streak.length;
+    w.streakFirst = weeks.get(streak.from)[0];
+    w.streakLast = weeks.get(streak.to).slice(-1)[0];
+
+    // Where
+    w.theaters = computeLocationStats(movies).theaters;
+
+    // Showtimes: the time of day picks the moviegoer type; a tie goes to the later time of day
+    const hours = movies.map(m => showtimeHour(m.time)).filter(h => h !== null);
+    w.timed = hours.length;
+    if(hours.length){
+      const slotCounts = TIME_SLOTS.map(() => 0);
+      hours.forEach(h => { slotCounts[TIME_SLOTS.findIndex(s => h < s.until)] += 1; });
+      const top = Math.max(...slotCounts);
+      const slot = TIME_SLOTS[slotCounts.lastIndexOf(top)];
+      w.persona = { ...PERSONAS[slot.name], range: slot.range, share: top / hours.length };
+      const hourCounts = new Map();
+      hours.forEach(h => bump(hourCounts, h));
+      w.topHour = ranked(hourCounts)[0][0];
+    }
+
+    // Seats (only ones inside the heatmap's theater size)
+    const seated = movies.filter(m => isSeatInRange(m.seatRow, Number(m.seatNumber)));
+    w.seated = seated.length;
+    if(seated.length){
+      const seats = new Map(), rows = new Map();
+      seated.forEach(m => { bump(seats, seatLabel(m)); bump(rows, m.seatRow); });
+      [w.topSeat, w.topSeatCount] = ranked(seats)[0];
+      [w.topRow, w.topRowCount] = ranked(rows)[0];
+      w.avgRow = seated.reduce((s, m) => s + rowToIndex(m.seatRow), 0) / seated.length;
+    }
+
+    // What
+    const genres = new Map();
+    movies.forEach(m => (Array.isArray(m.genres) ? m.genres : []).forEach(g => bump(genres, g)));
+    w.genres = ranked(genres);
+    w.longest = movies.reduce((best, m) => Number(m.runtime) > (best ? Number(best.runtime) : 0) ? m : best, null);
+    w.first = movies[0];
+    w.last = movies[movies.length - 1];
+    return w;
+  }
+
+  // A number that counts up when its slide appears; screen readers get the final value only.
+  // Money shows whole dollars here, so the big number fits on one line; the exact amount is in the text.
+  const fmtWhole = (v, money) => `${money ? '$' : ''}${Math.round(v).toLocaleString('en-US')}`;
+  const wrNum = (value, format) => {
+    const text = fmtWhole(value, format === 'money');
+    return `<span class="wr-num${text.length >= 6 ? ' long' : ''}" aria-hidden="true" data-count="${value}" data-format="${format}">${text}</span><span class="visually-hidden">${text}</span>`;
+  };
+  // A small bar chart: the biggest bars in the slide's accent color, the rest muted, labels underneath
+  function wrBars(values, labels){
+    const max = Math.max(...values, 1);
+    return `<div class="wr-bars" aria-hidden="true">${values.map((v, i) => `
+      <div class="wr-bar-col${v === max ? ' top' : ''}">
+        <span class="wr-bar-val">${v === max ? v : ''}</span>
+        <span class="wr-bar" style="height:${v ? Math.max((v / max) * 100, 6) : 3}%"></span>
+        <span class="wr-bar-lbl">${labels[i]}</span>
+      </div>`).join('')}</div>`;
+  }
+  const joinNames = (names) => names.length > 1 ? `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}` : names[0];
+
+  // Each slide is { theme, html }; a slide only appears when the year's data has something to say
+  function wrappedSlides(w, years){
+    const slides = [];
+    const e = escapeHtml;
+
+    slides.push({ theme: 'red', html: `
+      <div class="wr-kicker">AMC Savings Wrapped</div>
+      <div class="wr-big wr-year">${w.year}</div>
+      <div class="wr-title">Your year at the movies</div>
+      <div class="wr-text">${plural(w.count, 'movie')}, one story. Tap the right side to go on, the left side to go back.</div>
+      ${years.length > 1 ? `<div class="wr-years" role="group" aria-label="Pick a year">${years.map(y =>
+        `<button type="button" class="wr-chip${y === w.year ? ' on' : ''}" data-wrapped-year="${y}" aria-pressed="${y === w.year}">${y}</button>`).join('')}</div>` : ''}` });
+
+    const missing = w.count - w.withRuntime;
+    const hours = w.minutes
+      ? `That's ${fmtHours(w.minutes)} in a theater seat${w.minutes >= 1440 ? `, or ${(w.minutes / 1440).toFixed(1)} whole days` : ''}.${missing ? ` (${plural(missing, 'movie')} had no runtime to add.)` : ''}`
+      : '';
+    slides.push({ theme: 'dark', html: `
+      <div class="wr-kicker">This year you saw</div>
+      <div class="wr-big">${wrNum(w.count, 'int')}</div>
+      <div class="wr-title">${w.count === 1 ? 'movie' : 'movies'} in theaters</div>
+      ${hours ? `<div class="wr-text">${hours}</div>` : ''}
+      ${w.posters.length ? `<div class="wr-posters" aria-hidden="true">${w.posters.slice(-8).map(p => `<img src="${TMDB_IMG}${p}" alt="" loading="lazy">`).join('')}</div>` : ''}` });
+
+    const perTicket = `Your average ticket was worth ${fmtMoney(w.ticketValue / w.count)}.${w.fees > 0 ? ` You also skipped ${fmtMoney(w.fees)} in convenience fees.` : ''}`;
+    if(w.bills){
+      const ahead = w.net >= 0;
+      slides.push({ theme: ahead ? 'gold' : 'dark', html: `
+        <div class="wr-kicker">${ahead ? 'Your A-List paid off' : 'Your A-List this year'}</div>
+        <div class="wr-big">${wrNum(Math.abs(w.net), 'money')}</div>
+        <div class="wr-title">${ahead ? 'saved this year' : 'short of breaking even'}</div>
+        <div class="wr-text">${fmtMoney(w.ticketValue)} worth of tickets for ${fmtMoney(w.subCost)} in membership (${plural(w.bills, 'monthly bill')}).${ahead ? '' : ' A few more movies and you come out ahead.'}</div>
+        <div class="wr-text">${perTicket}</div>` });
+    } else {
+      slides.push({ theme: 'gold', html: `
+        <div class="wr-kicker">Your tickets were worth</div>
+        <div class="wr-big">${wrNum(w.ticketValue, 'money')}</div>
+        <div class="wr-text">${perTicket}</div>
+        <div class="wr-text">Add your billing periods under Subscription Details to see what your A-List saved you.</div>` });
+    }
+
+    const topMonths = w.topMonths.map(i => MONTH_NAMES[i]);
+    slides.push({ theme: 'cream', html: `
+      <div class="wr-kicker">Your biggest month</div>
+      <div class="wr-title wr-title-xl">${topMonths.length > 2 ? `${topMonths.length} months tied` : joinNames(topMonths)}</div>
+      <div class="wr-text">${plural(w.topMonthCount, 'movie')}${topMonths.length > 1 ? ' each' : ''}.</div>
+      ${wrBars(w.months, MONTH_LABELS.map(l => l[0]))}` });
+
+    if(w.streak >= 2 || w.bestDay.count >= 2){
+      const feature = w.bestDay.count === 2 ? 'A double feature!' : w.bestDay.count === 3 ? 'A triple feature!' : 'A true marathon!';
+      const bestDayText = `${plural(w.bestDay.count, 'movie')} on ${fmtDay(w.bestDay.date)}. ${feature}`;
+      slides.push({ theme: 'dark', html: w.streak >= 2 ? `
+        <div class="wr-kicker">Your longest streak</div>
+        <div class="wr-big">${wrNum(w.streak, 'int')}</div>
+        <div class="wr-title">weeks in a row with a movie</div>
+        <div class="wr-text">From ${fmtDay(w.streakFirst.date)} to ${fmtDay(w.streakLast.date)}.</div>
+        ${w.bestDay.count >= 2 ? `<div class="wr-text">Your biggest day: ${bestDayText}</div>` : ''}` : `
+        <div class="wr-kicker">Your biggest day</div>
+        <div class="wr-big">${wrNum(w.bestDay.count, 'int')}</div>
+        <div class="wr-title">movies in one day</div>
+        <div class="wr-text">${fmtDay(w.bestDay.date)}. ${feature}</div>` });
+    }
+
+    if(w.theaters.length){
+      const top = w.theaters[0];
+      const detail = w.theaters.length === 1 && top.count === w.count
+        ? (w.count === 1 ? 'Your one movie this year.' : `All ${w.count} of your movies.`)
+        : `${top.count} of your ${plural(w.count, 'movie')}, across ${plural(w.theaters.length, 'theater')} this year.`;
+      const most = top.count;
+      slides.push({ theme: 'red', html: `
+        <div class="wr-kicker">Your home theater</div>
+        <div class="wr-title wr-title-lg">${e(top.name)}</div>
+        <div class="wr-text">${detail}</div>
+        ${w.theaters.length > 1 ? `<ol class="wr-rank">${w.theaters.slice(0, 3).map(t => `
+          <li><span class="wr-rank-name">${e(t.name)}</span>
+            <span class="wr-rank-line"><span class="wr-rank-bar" style="width:${(t.count / most) * 100}%"></span><span class="wr-rank-count">${t.count}</span></span></li>`).join('')}</ol>` : ''}` });
+    }
+
+    if(w.persona){
+      slides.push({ theme: 'gold', html: `
+        <div class="wr-kicker">Your moviegoer type</div>
+        <div class="wr-title wr-title-xl">${w.persona.name}</div>
+        <div class="wr-text">${w.persona.blurb}</div>
+        <div class="wr-text">${Math.round(w.persona.share * 100)}% of your showtimes were ${w.persona.range}, and your most common start was the ${fmtHour(w.topHour)} hour.</div>` });
+    }
+
+    const topDays = w.topWeekdays.map(i => `${WEEKDAYS[i]}s`);
+    const mondayFirst = [1, 2, 3, 4, 5, 6, 0];
+    slides.push({ theme: 'cream', html: `
+      <div class="wr-kicker">Your movie night</div>
+      <div class="wr-title wr-title-xl">${topDays.length > 2 ? 'Any day of the week' : joinNames(topDays)}</div>
+      <div class="wr-text">${topDays.length > 2 ? `No favorite: ${topDays.length} days tied with ${plural(w.topWeekdayCount, 'movie')} each.` : `${plural(w.topWeekdayCount, 'movie')}${topDays.length > 1 ? ' each' : ''}.`}</div>
+      ${wrBars(mondayFirst.map(i => w.weekdays[i]), mondayFirst.map(i => WEEKDAYS[i][0]))}` });
+
+    if(w.seated){
+      const where = w.avgRow <= 5 ? 'Front-row fan: you like the screen up close.'
+        : w.avgRow >= 13 ? 'Back-row viewer: you like to take in the whole screen.'
+        : 'Middle of the theater: right in the sweet spot.';
+      slides.push({ theme: 'dark', html: w.topSeatCount >= 2 ? `
+        <div class="wr-kicker">Your seat</div>
+        <div class="wr-big">${e(w.topSeat)}</div>
+        <div class="wr-title">${plural(w.topSeatCount, 'time')} this year</div>
+        <div class="wr-text">Practically reserved for you. ${where}</div>` : `
+        <div class="wr-kicker">Your row</div>
+        <div class="wr-big">${e(w.topRow)}</div>
+        <div class="wr-title">${w.topRowCount === w.seated ? `every seat you logged` : `${w.topRowCount} of your ${w.seated} seats`}</div>
+        <div class="wr-text">${where}</div>` });
+    }
+
+    if(w.genres.length){
+      const [name, n] = w.genres[0];
+      const next = w.genres.slice(1, 3).map(g => e(g[0]));
+      slides.push({ theme: 'red', html: `
+        <div class="wr-kicker">Your top genre</div>
+        <div class="wr-title wr-title-xl">${e(name)}</div>
+        <div class="wr-text">${n} of your ${plural(w.count, 'movie')}.${next.length ? ` Then came ${next.join(' and ')}.` : ''}</div>` });
+    }
+
+    if(w.longest){
+      const m = w.longest;
+      slides.push({ theme: 'cream', html: `
+        <div class="wr-kicker">Your longest sit</div>
+        <div class="wr-title wr-title-lg">${e(m.title || 'Untitled')}</div>
+        <div class="wr-big wr-big-sm">${fmtHours(Number(m.runtime))}</div>
+        <div class="wr-text">On ${fmtDay(m.date)}${m.theater ? ` at ${e(m.theater)}` : ''}.</div>` });
+    }
+
+    if(w.count >= 2){
+      const thisYear = w.year === new Date().getFullYear();
+      const pair = (label, m) => `<div class="wr-pair"><div class="wr-kicker">${label}</div>
+        <div class="wr-pair-title">${e(m.title || 'Untitled')}</div><div class="wr-text">${fmtDay(m.date)}${m.theater ? ` · ${e(m.theater)}` : ''}</div></div>`;
+      slides.push({ theme: 'dark', html: `
+        <div class="wr-kicker">Bookends</div>
+        <div class="wr-title">How your year began and ${thisYear ? 'where it stands' : 'ended'}</div>
+        ${pair('First movie', w.first)}
+        ${pair(thisYear ? 'Most recent' : 'Last movie', w.last)}` });
+    }
+
+    // The summary card, also drawn as a picture for Save image
+    const rows = [['Movies', String(w.count)]];
+    if(w.minutes) rows.push(['Hours watched', String(Math.round(w.minutes / 60))]);
+    rows.push(w.bills ? [w.net >= 0 ? 'Saved' : 'Short of even', fmtMoney(Math.abs(w.net))] : ['Ticket value', fmtMoney(w.ticketValue)]);
+    if(w.theaters.length) rows.push(['Home theater', w.theaters[0].name]);
+    if(w.persona) rows.push(['Moviegoer type', w.persona.name.replace(/^The /, '')]);
+    if(w.genres.length) rows.push(['Top genre', w.genres[0][0]]);
+    rows.push(['Biggest month', topMonths.length > 2 ? 'A tie' : topMonths[0]]);
+    if(w.seated && w.topSeatCount >= 2) rows.push(['Your seat', w.topSeat]);
+    w.summaryRows = rows.slice(0, WRAPPED_MAX_ROWS);
+    slides.push({ theme: 'red', summary: true, html: `
+      <div class="wr-kicker">AMC Savings Wrapped ${w.year}</div>
+      <div class="wr-title wr-title-lg">My year at the movies</div>
+      <dl class="wr-summary">${w.summaryRows.map(([label, value]) => `<div><dt>${label}</dt><dd>${e(value)}</dd></div>`).join('')}</dl>
+      <div class="wr-actions">
+        <button type="button" class="wr-action" data-wrapped-action="save">Save image</button>
+        <button type="button" class="wr-action ghost" data-wrapped-action="replay">Watch again</button>
+        <button type="button" class="wr-action ghost" data-wrapped-action="close">Done</button>
+      </div>` });
+    return slides;
+  }
+
+  let wrapped = null; // the open story: { w, years, slides, index, image }
+  function wrappedDialog(){
+    let el = $('wrapped');
+    if(el) return el;
+    el = document.createElement('div');
+    el.id = 'wrapped';
+    el.className = 'wrapped';
+    el.hidden = true;
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-modal', 'true');
+    el.setAttribute('aria-label', 'Your year at the movies');
+    // The two tap halves are real buttons, under the slide text, so taps anywhere on a slide move the story
+    el.innerHTML = `
+      <div class="wr-story">
+        <div class="wr-progress" aria-hidden="true"></div>
+        <button type="button" class="wr-zone wr-prev" data-wrapped-action="prev" aria-label="Previous slide"></button>
+        <button type="button" class="wr-zone wr-next" data-wrapped-action="next" aria-label="Next slide"></button>
+        <div class="wr-slide" aria-live="polite"></div>
+        <button type="button" class="wr-close" data-wrapped-action="close" aria-label="Close Wrapped">&times;</button>
+      </div>`;
+    document.body.appendChild(el);
+    el.addEventListener('click', (e) => {
+      if(e.target === el){ closeWrapped(); return; } // the dark backdrop around the story on a computer
+      const year = e.target.closest('[data-wrapped-year]');
+      if(year){ openWrapped(Number(year.dataset.wrappedYear)); return; }
+      const btn = e.target.closest('[data-wrapped-action]');
+      if(!btn || !wrapped) return;
+      const action = btn.dataset.wrappedAction;
+      if(action === 'next') showWrappedSlide(wrapped.index + 1);
+      else if(action === 'prev') showWrappedSlide(wrapped.index - 1);
+      else if(action === 'replay') showWrappedSlide(0);
+      else if(action === 'close') closeWrapped();
+      else if(action === 'save') saveWrappedImage(btn);
+    });
+    el.addEventListener('keydown', (e) => {
+      if(!wrapped) return;
+      if(e.key === 'Escape'){ e.preventDefault(); closeWrapped(); }
+      else if(e.key === 'ArrowRight'){ e.preventDefault(); showWrappedSlide(wrapped.index + 1); }
+      else if(e.key === 'ArrowLeft'){ e.preventDefault(); showWrappedSlide(wrapped.index - 1); }
+      else if(e.key === 'Tab'){
+        // Keep Tab inside the story while it's open
+        const stops = [...el.querySelectorAll('button')].filter(b => b.offsetParent !== null);
+        const first = stops[0], last = stops[stops.length - 1];
+        if(e.shiftKey && document.activeElement === first){ e.preventDefault(); last.focus(); }
+        else if(!e.shiftKey && document.activeElement === last){ e.preventDefault(); first.focus(); }
+      }
+    });
+    return el;
+  }
+
+  function openWrapped(year){
+    const years = wrappedYears(loadMovies());
+    if(!years.length) return;
+    if(!years.includes(year)) year = years[0];
+    const el = wrappedDialog();
+    const w = computeWrapped(year);
+    wrapped = { w, years, slides: wrappedSlides(w, years), index: 0, image: null };
+    if(el.hidden){
+      el.hidden = false;
+      document.documentElement.classList.add('wrapped-open');
+    }
+    showWrappedSlide(0);
+    el.querySelector('.wr-next').focus({ preventScroll: true });
+  }
+  function closeWrapped(){
+    const el = $('wrapped');
+    if(!el || el.hidden) return;
+    el.hidden = true;
+    document.documentElement.classList.remove('wrapped-open');
+    wrapped = null;
+    if($('wrappedBtn')) $('wrappedBtn').focus({ preventScroll: true });
+  }
+
+  function showWrappedSlide(i){
+    if(i < 0 || i >= wrapped.slides.length) return;
+    wrapped.index = i;
+    const el = $('wrapped');
+    const slide = wrapped.slides[i];
+    const last = i === wrapped.slides.length - 1;
+    el.querySelector('.wr-story').dataset.theme = slide.theme;
+    el.querySelector('.wr-progress').innerHTML = wrapped.slides.map((s, k) => `<span${k <= i ? ' class="done"' : ''}></span>`).join('');
+    el.querySelector('.wr-prev').setAttribute('aria-disabled', i === 0 ? 'true' : 'false');
+    el.querySelector('.wr-next').setAttribute('aria-disabled', last ? 'true' : 'false');
+    el.querySelector('.wr-next').setAttribute('aria-label', last ? 'Last slide' : `Next slide, ${i + 2} of ${wrapped.slides.length}`);
+    const box = el.querySelector('.wr-slide');
+    box.innerHTML = `<div class="wr-content">${slide.html}</div>`;
+    countUp(box);
+    if(slide.summary && !wrapped.image) wrapped.image = wrappedImage(wrapped.w); // ready before Save is tapped
+  }
+
+  function countUp(root){
+    if(window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    root.querySelectorAll('.wr-num').forEach(el => {
+      const target = Number(el.dataset.count);
+      const money = el.dataset.format === 'money';
+      const show = (v) => { el.textContent = fmtWhole(v, money); };
+      const start = performance.now();
+      const step = (now) => {
+        const t = Math.min(1, (now - start) / 900);
+        show(target * (1 - Math.pow(1 - t, 3)));
+        if(t < 1 && el.isConnected) requestAnimationFrame(step);
+      };
+      show(0);
+      requestAnimationFrame(step);
+    });
+  }
+
+  // The summary as a 1080x1920 picture, the size of a phone story
+  async function wrappedImage(w){
+    try { await Promise.all(['240px "Archivo Black"', '500 36px "IBM Plex Mono"', '600 52px "Public Sans"'].map(f => document.fonts.load(f))); }
+    catch(e){ /* the picture falls back to system fonts */ }
+    const c = document.createElement('canvas');
+    c.width = 1080;
+    c.height = 1920;
+    const g = c.getContext('2d');
+    const spaced = (on) => { if('letterSpacing' in g) g.letterSpacing = on ? '6px' : '0px'; };
+    // Shrinks the font, then trims with an ellipsis, until the text fits
+    const fit = (text, maxWidth, size, family) => {
+      let s = size;
+      do { g.font = `${s}px ${family}`; s -= 4; } while(g.measureText(text).width > maxWidth && s >= 44);
+      let t = text;
+      while(g.measureText(t).width > maxWidth && t.length > 2) t = t.slice(0, -2) + '…';
+      return t;
+    };
+    g.fillStyle = '#14151A';
+    g.fillRect(0, 0, 1080, 1920);
+    g.fillStyle = '#E4002B';
+    g.fillRect(0, 0, 1080, 640);
+    g.fillStyle = 'rgba(255,255,255,0.55)';
+    for(let x = 60; x <= 1020; x += 48){ g.beginPath(); g.arc(x, 64, 7, 0, Math.PI * 2); g.fill(); }
+    g.textAlign = 'center';
+    g.fillStyle = '#FFFFFF';
+    g.font = '500 36px "IBM Plex Mono", monospace';
+    spaced(true);
+    g.fillText('AMC SAVINGS WRAPPED', 540, 180);
+    spaced(false);
+    g.font = '240px "Archivo Black", sans-serif';
+    g.fillText(String(w.year), 540, 440);
+    g.font = '600 52px "Public Sans", sans-serif';
+    g.fillText('My year at the movies', 540, 550);
+    g.textAlign = 'left';
+    w.summaryRows.forEach(([label, value], i) => {
+      const y = 770 + i * 150;
+      g.fillStyle = '#9A9AA5';
+      g.font = '500 32px "IBM Plex Mono", monospace';
+      spaced(true);
+      g.fillText(label.toUpperCase(), 96, y);
+      spaced(false);
+      g.fillStyle = i === 0 ? '#FF4D61' : '#F2EFEA';
+      g.fillText(fit(value, 888, 76, '"Archivo Black", sans-serif'), 96, y + 84);
+    });
+    g.textAlign = 'center';
+    g.fillStyle = '#9A9AA5';
+    g.font = '500 30px "IBM Plex Mono", monospace';
+    g.fillText('Made with AMC Savings', 540, 1860);
+    const blob = await new Promise(res => c.toBlob(res, 'image/png'));
+    return blob ? new File([blob], `amc-savings-wrapped-${w.year}.png`, { type: 'image/png' }) : null;
+  }
+
+  // A phone gets the share sheet (where Save Image lives on iPhone); a computer downloads the file
+  async function saveWrappedImage(btn){
+    if(!wrapped) return;
+    if(!wrapped.image) wrapped.image = wrappedImage(wrapped.w);
+    const file = await wrapped.image;
+    if(!file) return;
+    if(navigator.canShare && navigator.canShare({ files: [file] })){
+      try {
+        await navigator.share({ files: [file], title: `My ${wrapped.w.year} at the movies` });
+        return;
+      } catch(e){
+        if(e.name === 'AbortError') return; // closed the share sheet
+      }
+    }
+    const url = URL.createObjectURL(file);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = file.name;
+    $('wrapped').appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    btn.textContent = 'Saved ✓';
+  }
+
+  // The header button opens the newest year with movies
+  function renderWrappedButton(movies){
+    const btn = $('wrappedBtn');
+    if(!btn) return; // an older cached page without the button
+    const years = wrappedYears(movies);
+    btn.hidden = !years.length;
+    if(!years.length) return;
+    btn.dataset.year = years[0];
+    $('wrappedBtnYear').textContent = years[0];
+  }
+  if($('wrappedBtn')) $('wrappedBtn').addEventListener('click', () => openWrapped(Number($('wrappedBtn').dataset.year)));
 
   // Start with the theater from the most recently logged movie
   function prefillTheater(){
