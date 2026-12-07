@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-build="10">
+<html lang="en" data-build="11">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -16,7 +16,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=IBM+Plex+Mono:wght@400;500;600&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <!-- Whenever app.js or style.css changes, bump data-build above, both ?v= values and BUILD at the top of app.js
      to the same new number, so browsers never run a fresh page with an old cached file or the reverse -->
-<link rel="stylesheet" href="style.css?v=10">
+<link rel="stylesheet" href="style.css?v=11">
 <script>
   // Runs synchronously before first paint so returning dark-mode visitors
   // don't see a flash of the light theme while app.js (deferred) loads.
@@ -193,6 +193,22 @@
         <div id="monthDetail" class="bar-detail" hidden></div>
       </div>
 
+      <div class="panel" id="savingsPanel">
+        <div class="panel-header">
+          <h2>Savings by Month</h2>
+          <div id="savingsNav" class="year-nav">
+            <button id="savingsPrevBtn" class="year-nav-btn" aria-label="Previous year" type="button">‹</button>
+            <span id="savingsYearLabel" class="year-nav-label"></span>
+            <button id="savingsNextBtn" class="year-nav-btn" aria-label="Next year" type="button">›</button>
+          </div>
+        </div>
+        <div id="savingsSummary"></div>
+        <div id="savingsChart" class="sv-chart"></div>
+        <div class="sv-legend" aria-hidden="true"><span><i class="gain"></i>Ahead</span><span><i class="loss"></i>Behind</span><span class="sv-legend-note">tickets minus membership</span></div>
+        <div id="savingsHint" class="hint"></div>
+        <div id="savingsDetail" class="bar-detail" hidden></div>
+      </div>
+
       <div class="panel">
         <h2>When You Watch</h2>
         <div id="showtimeStats"></div>
@@ -226,6 +242,6 @@
     </div>
   </div>
 
-<script src="app.js?v=10" defer></script>
+<script src="app.js?v=11" defer></script>
 </body>
 </html>

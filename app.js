@@ -2,7 +2,7 @@
   // The page and this script are cached separately, so right after an update a browser can pair
   // an old cached page with this script. Reload once to get the matching page rather than run
   // against markup this script doesn't know. Keep BUILD equal to data-build in index.html.
-  const BUILD = '10';
+  const BUILD = '11';
   try {
     if(document.documentElement.getAttribute('data-build') !== BUILD){
       // A reload has just re-checked the page with the server, so another one can't help
@@ -969,10 +969,13 @@
   const MONTH_LABELS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
   const MONTH_NAMES = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 
-  // Movies by Month and When You Watch: hover a bar (or reach it with Tab) for a quick look at its titles,
-  // click or tap it to pin the full list under the chart. bars holds each bar's movies by its data-key.
+  // Movies by Month, Savings by Month and When You Watch: hover a bar (or reach it with Tab) for a quick look,
+  // click or tap it to pin the details under the chart. bars holds each bar's details by its data-key:
+  // { label, phrase, movies } plus, for a bar about money, tipValue and tipLines for the hover tip and
+  // headingHtml and noteHtml for the pinned details.
   const barCharts = {
     month: { selected: null, bars: new Map(), detailId: 'monthDetail' },
+    savings: { selected: null, bars: new Map(), detailId: 'savingsDetail' },
     hour: { selected: null, bars: new Map(), detailId: 'hourDetail' }
   };
   const TIP_MAX = 6; // titles listed in a hover tip before "+ N more"
@@ -1015,9 +1018,10 @@
     box.hidden = false;
     box.innerHTML = `
       <div class="bar-detail-head">
-        <div class="bar-detail-heading"><strong>${plural(bar.movies.length, 'movie')}</strong> ${escapeHtml(bar.phrase)}</div>
+        <div class="bar-detail-heading">${bar.headingHtml || `<strong>${plural(bar.movies.length, 'movie')}</strong> ${escapeHtml(bar.phrase)}`}</div>
         <button type="button" class="bar-detail-close" data-close="${name}" aria-label="Close this list">&times;</button>
       </div>
+      ${bar.noteHtml || ''}
       <ul class="bar-detail-list">${bar.movies.map(m => {
         const poster = m.posterPath ? `<img src="${TMDB_IMG}${m.posterPath}" alt="" loading="lazy">` : '<span class="bar-detail-noposter"></span>';
         const meta = [fmtDay(m.date, name === 'hour'), m.time ? fmtTime(m.time) : '', m.theater || ''].filter(Boolean).map(escapeHtml).join(' · ');
@@ -1055,18 +1059,21 @@
       el.textContent = text;
       parent.appendChild(el);
     };
-    add(barTip, 'div', 'bar-tip-value', plural(bar.movies.length, 'movie'));
+    add(barTip, 'div', 'bar-tip-value', bar.tipValue || plural(bar.movies.length, 'movie'));
     add(barTip, 'div', 'bar-tip-label', bar.label);
     const list = document.createElement('ul');
     list.className = 'bar-tip-list';
-    bar.movies.slice(0, TIP_MAX).forEach(m => add(list, 'li', '', m.title || 'Untitled'));
-    if(bar.movies.length > TIP_MAX) add(list, 'li', 'bar-tip-more', `+ ${bar.movies.length - TIP_MAX} more`);
+    if(bar.tipLines) bar.tipLines.forEach(line => add(list, 'li', '', line));
+    else {
+      bar.movies.slice(0, TIP_MAX).forEach(m => add(list, 'li', '', m.title || 'Untitled'));
+      if(bar.movies.length > TIP_MAX) add(list, 'li', 'bar-tip-more', `+ ${bar.movies.length - TIP_MAX} more`);
+    }
     barTip.appendChild(list);
-    if(chart.selected !== btn.dataset.key) add(barTip, 'div', 'bar-tip-hint', 'Click for the full list');
+    if(chart.selected !== btn.dataset.key) add(barTip, 'div', 'bar-tip-hint', bar.tipLines ? 'Click for details' : 'Click for the full list');
     barTip.hidden = false;
-    // Centered over the column, above its count, kept on screen; under the column if there's no room above
+    // Centered over the column, above its count (or its top), kept on screen; under the column if there's no room above
     const col = btn.getBoundingClientRect();
-    const countTop = btn.querySelector('.month-bar-count').getBoundingClientRect().top;
+    const countTop = (btn.querySelector('.month-bar-count') || btn).getBoundingClientRect().top;
     const w = barTip.offsetWidth, h = barTip.offsetHeight;
     const left = Math.max(8, Math.min(col.left + col.width / 2 - w / 2, window.innerWidth - w - 8));
     const top = countTop - h - 6 >= 8 ? countTop - h - 6 : col.bottom + 6;
@@ -1078,7 +1085,7 @@
     barTip.hidden = true;
   }
   const isFocusVisible = (el) => { try { return el.matches(':focus-visible'); } catch(e){ return true; } };
-  ['monthPanel', 'showtimeStats'].forEach(id => {
+  ['monthPanel', 'savingsPanel', 'showtimeStats'].forEach(id => {
     const root = $(id);
     if(!root) return; // an older cached page without this panel's id
     // Mouse and pen only: a tap on a phone pins the list instead
@@ -1197,6 +1204,148 @@
       selectedYear = years[idx - 1];
       renderMonthChart(loadMovies());
     }
+  });
+
+  // Savings by Month: each month's ticket value minus the membership bills dated in it.
+  // Bars above the zero line are months you came out ahead, below it months the membership cost more.
+  let savingsYear = null; // year shown in the savings chart
+  const signedMoney = (n) => `${n > 0 ? '+' : n < 0 ? '-' : ''}${fmtMoney(Math.abs(n))}`;
+  const signedWhole = (n) => `${n > 0 ? '+' : n < 0 ? '-' : ''}$${Math.round(Math.abs(n)).toLocaleString('en-US')}`;
+
+  // Every membership bill so far, by month: 'YYYY-MM' -> { count, cost }
+  function billsByMonth(periods){
+    const months = new Map();
+    periods.forEach(p => {
+      const start = parseDate(p.start);
+      if(!start) return;
+      const total = periodCycles(p).count;
+      for(let k = 0; k < total; k++){
+        const d = billDateInMonth(start.getFullYear(), start.getMonth() + k, start.getDate());
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        const b = months.get(key) || { count: 0, cost: 0 };
+        b.count += 1;
+        b.cost += parseFloat(p.price) || 0;
+        months.set(key, b);
+      }
+    });
+    return months;
+  }
+
+  function computeSavings(movies, periods, year){
+    const bills = billsByMonth(periods);
+    const tickets = new Map(); // 'YYYY-MM' -> { value, movies }
+    movies.forEach(m => {
+      if(!parseDate(m.date)) return;
+      const key = m.date.slice(0, 7);
+      const t = tickets.get(key) || { value: 0, movies: [] };
+      t.value += Number(m.price || 0) + Number(m.fee || 0);
+      t.movies.push(m);
+      tickets.set(key, t);
+    });
+    const years = [...new Set([...bills.keys(), ...tickets.keys()].map(k => Number(k.slice(0, 4))))].sort((a, b) => b - a);
+    if(year === null || !years.includes(year)) year = years[0] ?? null;
+    let running = 0;
+    const months = MONTH_NAMES.map((name, i) => {
+      const key = `${year}-${String(i + 1).padStart(2, '0')}`;
+      const t = tickets.get(key) || { value: 0, movies: [] };
+      const b = bills.get(key) || { count: 0, cost: 0 };
+      const net = t.value - b.cost;
+      running += net;
+      return { i, key, name: `${name} ${year}`, tickets: t.value, movies: t.movies, bills: b.cost, billCount: b.count,
+        net, running, hasData: t.movies.length > 0 || b.count > 0 };
+    });
+    return { years, year, months };
+  }
+
+  function renderSavingsChart(movies, periods){
+    const box = $('savingsChart');
+    if(!box) return; // an older cached page without this panel
+    const { years, year, months } = computeSavings(movies, periods, savingsYear);
+    savingsYear = year;
+    barCharts.savings.bars = new Map();
+    const nav = $('savingsNav');
+    if(!years.length){
+      $('savingsSummary').innerHTML = '';
+      box.innerHTML = '<div class="empty-state">Log a movie or add a billing period to see how much you save each month.</div>';
+      box.style.height = '';
+      nav.style.display = 'none';
+      applyBarSelection('savings');
+      return;
+    }
+
+    const active = months.filter(m => m.hasData);
+    const total = active.reduce((s, m) => s + m.net, 0);
+    const ahead = active.filter(m => m.net > 0).length;
+    const behind = active.filter(m => m.net < 0).length;
+    const best = active.reduce((b, m) => !b || m.net > b.net ? m : b, null);
+    const worst = active.reduce((w, m) => !w || m.net < w.net ? m : w, null);
+    const billed = months.some(m => m.billCount);
+    $('savingsSummary').innerHTML = `
+      <div class="highlight">
+        <div class="highlight-label">${year} net</div>
+        <div class="highlight-name">${signedMoney(total)}</div>
+        <div class="highlight-detail">${plural(ahead, 'month')} ahead · ${behind} behind${best.net > 0 ? ` · best: ${MONTH_NAMES[best.i]}, ${signedMoney(best.net)}` : ''}</div>
+      </div>`;
+
+    // One scale for both directions: the zero line sits where the tallest gain and the deepest loss meet
+    const PLOT = 140, TOP = 20, BOTTOM = 20, AXIS = 24;
+    const height = TOP + PLOT + BOTTOM + AXIS;
+    const maxGain = Math.max(0, ...active.map(m => m.net));
+    const maxLoss = Math.max(0, ...active.map(m => -m.net));
+    const span = maxGain + maxLoss || 1;
+    const zeroY = TOP + (maxGain + maxLoss ? PLOT * maxGain / span : PLOT / 2);
+    const now = new Date();
+    box.style.height = `${height}px`;
+    box.innerHTML = `<div class="sv-zero" style="top:${zeroY}px" aria-hidden="true"></div>` + months.map(m => {
+      const future = year > now.getFullYear() || (year === now.getFullYear() && m.i > now.getMonth());
+      const label = `<span class="month-bar-label sv-label${future && !m.hasData ? ' future' : ''}">${MONTH_LABELS[m.i]}</span>`;
+      if(!m.hasData) return `<div class="month-bar-col sv-col">${label}</div>`;
+      const h = m.net ? Math.max(3, PLOT * Math.abs(m.net) / span) : 2;
+      const up = m.net >= 0;
+      const place = (offset) => up ? `bottom:${height - zeroY + offset}px` : `top:${zeroY + offset}px`;
+      // Only the best and worst months get a number on the chart; every month's is in its tip
+      const tagged = (m === best && m.net > 0) || (m === worst && m.net < 0);
+      barCharts.savings.bars.set(m.key, {
+        label: m.name,
+        movies: newestFirst(m.movies),
+        tipValue: signedMoney(m.net),
+        tipLines: [
+          `Tickets ${fmtMoney(m.tickets)} · ${plural(m.movies.length, 'movie')}`,
+          m.billCount ? `Membership -${fmtMoney(m.bills)}${m.billCount > 1 ? ` · ${m.billCount} bills` : ''}` : 'No membership bill',
+          `${year} so far ${signedMoney(m.running)}`
+        ],
+        headingHtml: `<strong>${signedMoney(m.net)}</strong> in ${m.name}`,
+        noteHtml: `<dl class="sv-breakdown">
+          <div><dt>Tickets</dt><dd>${fmtMoney(m.tickets)} · ${plural(m.movies.length, 'movie')}</dd></div>
+          <div><dt>Membership</dt><dd>${m.billCount ? `-${fmtMoney(m.bills)} · ${plural(m.billCount, 'bill')}` : 'No bill this month'}</dd></div>
+          <div><dt>${year} so far</dt><dd>${signedMoney(m.running)}</dd></div>
+        </dl>`
+      });
+      return `<button type="button" class="month-bar-col sv-col bar-hit" data-chart="savings" data-key="${m.key}" aria-expanded="false"
+          aria-controls="savingsDetail" aria-label="${escapeAttr(`${m.name}: ${signedMoney(m.net)}`)}">
+        ${tagged ? `<span class="sv-val" style="${place(h + 3)}">${signedWhole(m.net)}</span>` : ''}
+        <span class="sv-bar ${m.net > 0 ? 'gain' : m.net < 0 ? 'loss' : 'even'}" style="${place(0)}; height:${h}px"></span>
+        ${label}
+      </button>`;
+    }).join('');
+    applyBarSelection('savings');
+    $('savingsHint').textContent = billed ? '' : `No membership bills in ${year}. Add your billing periods under Subscription Details to subtract them.`;
+
+    $('savingsYearLabel').textContent = year;
+    const idx = years.indexOf(year);
+    nav.style.display = years.length > 1 ? 'flex' : 'none';
+    $('savingsPrevBtn').disabled = idx >= years.length - 1;
+    $('savingsNextBtn').disabled = idx <= 0;
+  }
+  [['savingsPrevBtn', 1], ['savingsNextBtn', -1]].forEach(([id, step]) => {
+    if(!$(id)) return;
+    $(id).addEventListener('click', () => {
+      const { years } = computeSavings(loadMovies(), loadSub().periods, savingsYear);
+      const next = years[years.indexOf(savingsYear) + step];
+      if(next === undefined) return;
+      savingsYear = next;
+      renderSavingsChart(loadMovies(), loadSub().periods);
+    });
   });
 
   // Showtimes before 5 AM count toward the night before, so a 12:30 AM show sits after 11 PM
@@ -1324,6 +1473,7 @@
     $('statTicketValue').textContent = fmtMoney(ticketValue);
     $('statSubCost').textContent = fmtMoney(subCost);
     renderMonthChart(movies);
+    renderSavingsChart(movies, sub.periods);
     renderShowtimeStats(movies);
     renderLocationStats(movies);
     renderSeatMap(movies);
@@ -1641,15 +1791,10 @@
   // The membership bills dated inside the year
   function billsInYear(periods, year){
     let count = 0, cost = 0;
-    periods.forEach(p => {
-      const start = parseDate(p.start);
-      if(!start) return;
-      const total = periodCycles(p).count;
-      for(let k = 0; k < total; k++){
-        if(billDateInMonth(start.getFullYear(), start.getMonth() + k, start.getDate()).getFullYear() !== year) continue;
-        count += 1;
-        cost += parseFloat(p.price) || 0;
-      }
+    billsByMonth(periods).forEach((b, key) => {
+      if(!key.startsWith(`${year}-`)) return;
+      count += b.count;
+      cost += b.cost;
     });
     return { count, cost };
   }

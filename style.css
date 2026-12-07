@@ -818,6 +818,46 @@
     .time-slots{grid-template-columns:repeat(2, minmax(0,1fr));}
   }
 
+  /* Savings by Month: gains rise above the zero line, losses drop below it, on one scale */
+  .sv-chart{position:relative; display:flex;}
+  .sv-zero{position:absolute; left:0; right:0; height:1px; background:var(--bar-muted);}
+  .month-bar-col.sv-col{display:block; position:relative; height:100%;}
+  .sv-bar{
+    position:absolute;
+    left:50%;
+    transform:translateX(-50%);
+    width:calc(100% - 6px);
+    max-width:26px;
+    border-radius:4px 4px 2px 2px;
+    transition:opacity 0.15s ease;
+  }
+  .sv-bar.gain{background:var(--gain);}
+  .sv-bar.loss{background:var(--red-dark); border-radius:2px 2px 4px 4px;}
+  .sv-bar.even{background:var(--bar-muted);}
+  .sv-val{
+    position:absolute;
+    left:50%;
+    transform:translateX(-50%);
+    white-space:nowrap;
+    font-family:'IBM Plex Mono', monospace;
+    font-size:11px;
+    font-weight:600;
+    color:var(--ink);
+  }
+  .month-bar-label.sv-label{position:absolute; left:0; right:0; bottom:2px; margin:0; text-align:center;}
+  .month-bar-label.future{opacity:0.45;} /* months still to come this year */
+  .sv-legend{display:flex; flex-wrap:wrap; align-items:center; gap:6px 16px; margin-top:12px; font-family:'IBM Plex Mono', monospace; font-size:11px; color:var(--ink-dim);}
+  .sv-legend span{display:inline-flex; align-items:center; gap:6px;}
+  .sv-legend i{display:inline-block; width:12px; height:12px; border-radius:3px;}
+  .sv-legend i.gain{background:var(--gain);}
+  .sv-legend i.loss{background:var(--red-dark);}
+  #savingsHint{margin-top:10px;}
+  #savingsHint:empty{display:none;}
+  .sv-breakdown{display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:8px 14px; margin:0 0 14px;}
+  .sv-breakdown dt{font-family:'IBM Plex Mono', monospace; font-size:11px; letter-spacing:0.06em; text-transform:uppercase; color:var(--ink-dim);}
+  .sv-breakdown dd{margin:2px 0 0; font-size:14px; font-weight:600; color:var(--ink);}
+  @media (max-width: 420px){ .sv-breakdown{grid-template-columns:repeat(2, minmax(0,1fr));} }
+
   /* Bars with movies: hover or Tab for a quick look, click or tap to pin the list under the chart */
   .bar-hit{
     background:none;
@@ -829,9 +869,9 @@
     cursor:pointer;
   }
   .bar-hit:focus-visible{outline:2px solid var(--red); outline-offset:0;}
-  @media (hover:hover){ .bar-hit:hover .month-bar{box-shadow:0 0 0 2px var(--surface), 0 0 0 3px var(--ink-dim);} }
-  .bar-hit.selected .month-bar{box-shadow:0 0 0 2px var(--surface), 0 0 0 4px var(--ink);}
-  .has-selection .month-bar-col:not(.selected) .month-bar{opacity:0.35;}
+  @media (hover:hover){ .bar-hit:hover :is(.month-bar, .sv-bar){box-shadow:0 0 0 2px var(--surface), 0 0 0 3px var(--ink-dim);} }
+  .bar-hit.selected :is(.month-bar, .sv-bar){box-shadow:0 0 0 2px var(--surface), 0 0 0 4px var(--ink);}
+  .has-selection .month-bar-col:not(.selected) :is(.month-bar, .sv-bar){opacity:0.35;}
   .bar-detail{margin-top:18px; padding-top:14px; border-top:1px solid var(--line);}
   .bar-detail[hidden]{display:none;}
   .bar-detail-head{display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:10px;}
@@ -1277,7 +1317,7 @@
     .panel{padding:20px 18px;}
     .panel + .panel{margin-top:16px;}
     .panel-header h2{white-space:nowrap;}
-    #monthPanel .panel-header{flex-wrap:wrap; row-gap:10px;} /* the year arrows take their own line when they don't fit */
+    :is(#monthPanel, #savingsPanel) .panel-header{flex-wrap:wrap; row-gap:10px;} /* the year arrows take their own line when they don't fit */
     .pick-list-right, .time-panel{max-width:calc(100vw - 51px);} /* still a 16px gutter on the left */
     /* The menu button scrolls away with the header instead of floating over the panels */
     .settings-btn{position:absolute; top:12px; right:12px;}
