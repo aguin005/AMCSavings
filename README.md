@@ -15,13 +15,11 @@
 
 <p align="center">
   <img src="docs/screenshots/home.png" width="240" alt="Home screen: $69.43 saved in green, with movies logged, hours watched, ticket value and subscription paid">
-  <img src="docs/screenshots/wrapped.png" width="240" alt="Wrapped slide: Your A-List paid off, $253 saved this year">
   <img src="docs/screenshots/savings-by-month.png" width="240" alt="Savings by Month chart: green bars for months ahead, red bars for months behind">
 </p>
 <p align="center">
   <img src="docs/screenshots/when-and-where.png" width="240" alt="When You Watch and Where You Watch: favorite showtimes and most visited theaters">
   <img src="docs/screenshots/seat-heatmap.png" width="240" alt="Seat Heatmap: the seats you sit in most, colored by how often">
-  <img src="docs/screenshots/wrapped-moviegoer-type.png" width="240" alt="Wrapped slide: your moviegoer type is The Prime-Time Regular">
 </p>
 
 ## Add it to your iPhone Home Screen
