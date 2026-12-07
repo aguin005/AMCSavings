@@ -6,5 +6,130 @@
 </p>
 
 <p align="center">
-  https://aguin005.github.io/AMCSavings/
+  <img src="docs/app-icon.png" width="128" height="128" alt="A-List Savings app icon: a red letter A inside a ring of marquee lights">
 </p>
+
+<h1 align="center">A-List Savings</h1>
+
+<p align="center">
+  <b>Is your AMC Stubs A-List membership paying off? Log your movies and find out.</b><br>
+  Free · No account · Works on iPhone, Android and computers
+</p>
+
+<p align="center">
+  <a href="https://aguin005.github.io/AMCSavings/"><b>Open the app: aguin005.github.io/AMCSavings</b></a>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/home.png" width="240" alt="Home screen: $69.43 saved in green, with movies logged, hours watched, ticket value and subscription paid">
+  <img src="docs/screenshots/wrapped.png" width="240" alt="Wrapped slide: Your A-List paid off, $253 saved this year">
+  <img src="docs/screenshots/savings-by-month.png" width="240" alt="Savings by Month chart: green bars for months ahead, red bars for months behind">
+</p>
+<p align="center">
+  <img src="docs/screenshots/when-and-where.png" width="240" alt="When You Watch and Where You Watch: favorite showtimes and most visited theaters">
+  <img src="docs/screenshots/seat-heatmap.png" width="240" alt="Seat Heatmap: the seats you sit in most, colored by how often">
+  <img src="docs/screenshots/wrapped-moviegoer-type.png" width="240" alt="Wrapped slide: your moviegoer type is The Prime-Time Regular">
+</p>
+
+## Add it to your iPhone Home Screen
+
+Put A-List Savings on your Home Screen and it opens full screen like any other app, with its own icon.
+
+1. Open **[aguin005.github.io/AMCSavings](https://aguin005.github.io/AMCSavings/)** in **Safari**.
+2. Tap the **Share** button.
+   - **iOS 26:** tap the **•••** button next to the address bar, then tap **Share**.
+   - **iOS 18 and earlier:** tap the Share button in the toolbar (a square with an arrow pointing up).
+3. Tap **Add to Home Screen**. If you don't see it, scroll down or tap **View More**.
+4. Leave **Open as Web App** turned on, then tap **Add**.
+
+The icon appears on your Home Screen as **A-List**. iPad works the same way.
+
+> [!IMPORTANT]
+> **Already logged movies in Safari?** The Home Screen app keeps its own copy of your data, separate from Safari. To bring your movies over:
+> 1. In Safari, open the ☰ menu and tap **Export Backup**.
+> 2. In the Home Screen app, open the ☰ menu and tap **Import Backup**, then pick that file.
+
+> [!TIP]
+> **The Home Screen app keeps your movies safer.** If you use Safari for 7 days without visiting a site, Safari can erase that site's saved data. Apps on your Home Screen keep theirs. Exporting a backup now and then is still a good idea.
+
+**Android (Chrome):** open the app, tap the **⋮** menu, then tap **Add to Home screen** or **Install app**.
+
+**Computer:** in Chrome, open the **⋮** menu, then **Cast, save, and share → Install page as app**. In Edge, open the **…** menu, then **Apps → Install this site as an app**. Or just bookmark it.
+
+## Features
+
+### Know if A-List pays off
+The big number at the top is what your movies would have cost at the box office, minus what you've paid for A-List. It turns green and climbs when you're ahead, and turns red when you're behind. Under it: movies logged, hours watched, ticket value and subscription paid.
+
+### Log a movie in seconds
+Search any title to fill in its poster, director, runtime, genres and rating. Pick your theater from the ones you've been to, tap in the showtime, and type the seat straight from your ticket ("F12" works). Add the ticket price and any convenience fee you skipped.
+
+### Your year, Wrapped
+A full-screen story of your year at the movies, like Spotify Wrapped: how many movies you saw, what A-List saved you, your biggest month, your longest streak, your home theater, your moviegoer type (Early Bird, Matinee Regular, Prime-Time Regular or Night Owl), your seat, your top genre and more. It ends with a summary card you can save as a picture and share to your stories.
+
+### Savings by Month
+See which months you came out ahead and which ones your membership cost more than your tickets. Tap a month for its tickets, its membership bill, your running total for the year, and the movies you saw.
+
+### Charts that show the movies behind them
+- **Movies by Month:** how often you go, month by month.
+- **When You Watch:** your favorite showtimes and time of day.
+- **Where You Watch:** your most visited theaters.
+- **Seat Heatmap:** the seats you pick most, theater by theater.
+
+Tap any bar to see exactly which movies it counts.
+
+### Billing that matches real life
+Add a billing period for each stretch at a given price. Price went up? Took a break? Add another period, and every total updates.
+
+### Your data stays yours
+No account, no sign-up, no ads. Everything is saved on your device. Move it to another phone or computer with **Export Backup** and **Import Backup** in the ☰ menu. Removed a ticket stub by mistake? Tap **Undo**.
+
+### Made for iPhone
+Big tap targets, number pads for prices and seats, and light and dark mode.
+
+## What's new
+
+- **Savings by Month:** see how much you saved each month, and which months you came out behind.
+- **Wrapped:** your year at the movies as a story, with a summary picture to share.
+- **Tap a bar to see its movies** in Movies by Month and When You Watch.
+- **Undo** after removing a ticket stub, and clear messages when something is missing from a stub.
+- **Smoother on iPhone:** the date and showtime fields no longer overlap, and fields no longer zoom in when you tap them.
+
+## Turn on movie search (optional)
+
+Movie search uses [The Movie Database (TMDB)](https://www.themoviedb.org/), which needs a free API key. Without one, you can still log movies by typing the title.
+
+1. Create a free account at [themoviedb.org](https://www.themoviedb.org/signup).
+2. Go to **Settings → API** ([themoviedb.org/settings/api](https://www.themoviedb.org/settings/api)) and request an API key for personal use.
+3. Copy the **API Key** it gives you.
+4. In A-List Savings, open the ☰ menu, paste the key under **Movie Database**, and tap **Save Key**.
+
+## Privacy
+
+- **No account, no tracking:** your movies, billing periods and settings are saved only in your browser on your device.
+- **Movie search:** when you search, the title you type and your API key go to TMDB. Posters load from TMDB too.
+- **Backups:** a backup file includes your TMDB key, so keep it private.
+
+## For developers
+
+A-List Savings is a static web app: plain HTML, CSS and JavaScript with no build step, hosted on GitHub Pages from `main`.
+
+| File | What it holds |
+| --- | --- |
+| `index.html` | The page |
+| `app.js` | Everything the app does |
+| `style.css` | All styles, light and dark |
+| `manifest.webmanifest`, `icons/` | Home Screen name and icons |
+| `docs/` | README icon and screenshots |
+
+To run it locally:
+
+```sh
+python3 -m http.server 8000
+# then open http://localhost:8000
+```
+
+Whenever `app.js` or `style.css` changes, bump these to the same new number so phones never mix an old cached file with a new one:
+- `data-build` on the `<html>` tag in `index.html`
+- both `?v=` values in `index.html`
+- `BUILD` at the top of `app.js`
