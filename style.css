@@ -1653,35 +1653,32 @@
   .wr-rank-bar{height:8px; min-width:4px; border-radius:0 4px 4px 0; background:linear-gradient(90deg, var(--wr-c1), var(--wr-c3)); box-shadow:0 0 12px -2px var(--wr-c2);}
   .wr-rank-count{font-family:'IBM Plex Mono', monospace; font-size:13px; font-weight:600;}
 
-  /* Director cards: a fanned hand of trading cards, foil on the top one */
-  .wr-cards{display:grid; justify-items:center; margin-top:26px; padding-bottom:20px;}
+  /* Top director: one trading card per movie of theirs, dealt onto the table, foil on the first */
+  .wr-cards{display:flex; flex-wrap:wrap; justify-content:center; gap:16px 10px; margin-top:22px; padding-bottom:12px;}
   .wr-card{
+    --tilt:-2.5deg;
     position:relative;
-    grid-area:1 / 1;
-    width:min(38%, 150px);
-    padding:6px 6px 10px;
+    flex:0 0 calc((100% - 20px) / 3);
+    max-width:128px;
+    display:flex;
+    flex-direction:column;
+    padding:5px 5px 7px;
     border:2px solid transparent;
-    border-radius:14px;
+    border-radius:12px;
     background:linear-gradient(#14141C, #0B0B10) padding-box, linear-gradient(140deg, var(--wr-c1), var(--wr-c2), var(--wr-c3)) border-box;
-    box-shadow:0 18px 40px -10px rgba(0,0,0,0.9);
-    text-align:left;
+    box-shadow:0 14px 30px -10px rgba(0,0,0,0.9);
+    transform:rotate(var(--tilt));
+    animation:wrDeal 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.15) calc(0.25s + var(--i, 0) * 0.09s) both;
   }
-  .wr-card.r1{z-index:3;}
-  .wr-card.r2{z-index:2; transform:translate(-90%, 16px) rotate(-5deg);}
-  .wr-card.r3{z-index:1; transform:translate(90%, 16px) rotate(5deg);}
-  .wr-cards.n2 .wr-card.r1{transform:translate(-46%, 0) rotate(-4deg);}
-  .wr-cards.n2 .wr-card.r2{transform:translate(46%, 14px) rotate(6deg);}
-  /* The cards behind have an edge under the top card, so their words keep clear of it */
-  .wr-cards.n3 .wr-card.r2 .wr-card-name{padding-right:10%;}
-  .wr-cards.n3 .wr-card.r2 .wr-card-stats{padding-right:15%;}
-  .wr-cards.n3 .wr-card.r3 .wr-card-name, .wr-cards.n2 .wr-card.r2 .wr-card-name{padding-left:10%;}
-  .wr-cards.n3 .wr-card.r3 .wr-card-stats, .wr-cards.n2 .wr-card.r2 .wr-card-stats{padding-left:15%;}
-  .wr-cards.n3 .wr-card.r3 .wr-card-name, .wr-cards.n2 .wr-card.r2 .wr-card-name{text-align:right;}
-  .wr-card.r1::after{ /* holographic foil */
+  .wr-card:nth-child(3n+2){--tilt:1.5deg; top:-6px;}
+  .wr-card:nth-child(3n){--tilt:3deg;}
+  .wr-cards.c2 .wr-card{flex-basis:calc((100% - 10px) / 2); max-width:150px;}
+  @keyframes wrDeal{from{opacity:0; transform:translateY(70px) rotate(calc(var(--tilt) * -4)) scale(0.85);}}
+  .wr-card:first-child::after{ /* holographic foil */
     content:"";
     position:absolute;
     inset:0;
-    border-radius:12px;
+    border-radius:10px;
     background:linear-gradient(115deg, transparent 25%, rgba(255,255,255,0.26) 38%, rgba(61,225,255,0.2) 45%, rgba(255,61,180,0.2) 52%, transparent 65%);
     background-size:250% 100%;
     mix-blend-mode:screen;
@@ -1689,27 +1686,35 @@
     pointer-events:none;
   }
   @keyframes wrFoil{0%, 100%{background-position:100% 0;} 50%{background-position:0% 0;}}
-  .wr-card-art{position:relative; aspect-ratio:1; border-radius:9px; overflow:hidden; background:linear-gradient(150deg, var(--wr-c1), var(--wr-c3));}
-  .wr-card-art img{display:block; width:100%; height:100%; object-fit:cover; object-position:50% 20%;}
-  .wr-card-art > span{display:grid; place-items:center; height:100%; font-family:'Archivo Black', sans-serif; font-size:40px; color:rgba(7,7,10,0.7);}
-  .wr-card-rank, .wr-card-rating{position:absolute; top:6px; left:6px; padding:2px 7px; border-radius:999px; background:rgba(7,7,10,0.8); font-family:'IBM Plex Mono', monospace; font-size:11px; font-weight:600; color:var(--wr-ink);}
-  .wr-card-rating{left:auto; right:6px; color:var(--wr-c3);}
+  .wr-card-art{position:relative; aspect-ratio:2 / 3; border-radius:7px; overflow:hidden; background:linear-gradient(150deg, var(--wr-c1), var(--wr-c3));}
+  .wr-card-art img{display:block; width:100%; height:100%; object-fit:cover;}
+  .wr-card-art > span{display:grid; place-items:center; height:100%; font-family:'Archivo Black', sans-serif; font-size:30px; color:rgba(7,7,10,0.7);}
+  .wr-card-rating{position:absolute; top:5px; right:5px; padding:1px 6px; border-radius:999px; background:rgba(7,7,10,0.82); font-family:'IBM Plex Mono', monospace; font-size:10px; font-weight:600; color:var(--wr-c3);}
   .wr-card-name{
     display:-webkit-box;
-    -webkit-line-clamp:3;
+    -webkit-line-clamp:2;
     -webkit-box-orient:vertical;
     overflow:hidden;
-    margin:8px 2px 6px;
+    margin:7px 1px 6px;
     font-family:'Archivo Black', sans-serif;
-    font-size:15px;
-    line-height:1.1;
+    font-size:12px;
+    line-height:1.15;
     overflow-wrap:anywhere;
   }
-  /* Stat lines, like the back of a trading card */
-  .wr-card-stats{display:grid; gap:3px; margin:0 2px;}
-  .wr-card-stats > div{display:flex; align-items:baseline; justify-content:space-between; gap:6px; padding-top:3px; border-top:1px solid rgba(247,244,238,0.14);}
-  .wr-card-stats dt{font-family:'IBM Plex Mono', monospace; font-size:9px; letter-spacing:0.08em; text-transform:uppercase; color:var(--wr-dim);}
-  .wr-card-stats dd{margin:0; font-family:'Archivo Black', sans-serif; font-size:13px; white-space:nowrap;}
+  /* The stat line, like the bottom of a trading card: the day you saw it, and how long it ran */
+  .wr-card-line{display:flex; justify-content:space-between; align-items:baseline; gap:4px; margin:auto 1px 0; padding-top:4px; border-top:1px solid rgba(247,244,238,0.14); font-family:'IBM Plex Mono', monospace; font-size:10px; color:var(--wr-dim); white-space:nowrap;}
+  .wr-card-line b{font-weight:600; color:var(--wr-ink);}
+  /* More movies than cards: a card face down, with how many are left */
+  .wr-card-more{
+    align-items:center;
+    justify-content:center;
+    gap:2px;
+    border-color:rgba(247,244,238,0.55);
+    background:repeating-linear-gradient(45deg, rgba(7,7,10,0.3) 0 6px, transparent 6px 12px), linear-gradient(140deg, var(--wr-c1), var(--wr-c2), var(--wr-c3));
+    color:#07070A;
+  }
+  .wr-card-more strong{font-family:'Archivo Black', sans-serif; font-size:34px; line-height:1;}
+  .wr-card-more small{font-family:'IBM Plex Mono', monospace; font-size:11px; font-weight:600; letter-spacing:0.1em; text-transform:uppercase;}
 
   /* Movie twin: you and the movie, side by side */
   .wr-twin{display:flex; align-items:center; justify-content:center; gap:12px; margin:6px 0 20px;}
@@ -1770,9 +1775,9 @@
     .wr-hero-year{font-size:clamp(80px, 26vw, 110px);}
     .wr-hero-word{font-size:clamp(38px, 12vw, 52px);}
     .wr-poster{width:min(34%, 150px); margin-bottom:16px;}
-    .wr-cards{margin-top:16px;}
-    .wr-card{width:min(36%, 140px);}
-    .wr-card-name{font-size:13px;}
+    .wr-cards{gap:10px 8px; margin-top:10px;}
+    .wr-card{max-width:108px;}
+    .wr-card-art{aspect-ratio:3 / 4;}
     .wr-twin-you, .wr-twin-movie{width:88px; height:88px;}
     .wr-traits{gap:6px; margin-top:10px;}
     .wr-traits li{font-size:14px;}
@@ -1787,12 +1792,14 @@
     .wr-actions{margin-top:16px;}
   }
   @media (max-width: 360px){
-    /* Small phones: the fan of cards uses the whole width */
-    .wr-card{width:39%; padding:4px 4px 8px;}
-    .wr-card-name{font-size:12px;}
-    .wr-card-stats dd{font-size:11px;}
+    /* Small phones: smaller words on the cards */
+    .wr-card{padding:4px 4px 6px;}
+    .wr-card-name{font-size:11px;}
+    .wr-card-line{font-size:9px;}
   }
   @media (max-height: 600px){
+    .wr-cards{gap:10px 8px;}
+    .wr-card-art{aspect-ratio:1;}
     .wr-rank{display:none;} /* the pin on the landscape needs the room; the words above give the counts */
   }
   @media (max-height: 450px){
@@ -1806,10 +1813,12 @@
     .wr-slide.intro .wr-foot .wr-text{display:none;}
     .wr-poster{width:72px; margin:0 auto 10px;}
     .wr-small, .wr-note{display:none;}
-    .wr-cards{margin-top:10px; padding-bottom:12px;}
-    .wr-card{width:104px; padding:4px 4px 6px;}
-    .wr-card-name{font-size:11px; margin:5px 1px 3px;}
-    .wr-card-stats dd{font-size:11px;}
+    /* All the cards in one row */
+    .wr-cards{flex-wrap:nowrap; gap:6px; margin:8px calc(8px - var(--pad)) 0; padding-bottom:6px;}
+    .wr-card, .wr-cards.c2 .wr-card{flex:1 1 0; min-width:0; max-width:84px; padding:2px 2px 5px;}
+    .wr-card-art{aspect-ratio:3 / 4;}
+    .wr-card-name{font-size:9px; margin:4px 1px 0; hyphens:auto;}
+    .wr-card-line{display:none;}
     .wr-twin{margin:0 0 10px;}
     .wr-twin-you, .wr-twin-movie{width:64px; height:64px; font-size:16px;}
     .wr-twin-pct{font-size:22px;}
@@ -1825,7 +1834,7 @@
     .wr-action{min-height:40px; padding:6px 14px;}
   }
   @media (prefers-reduced-motion: reduce){
-    .wr-content > *, .wr-anchor, .wr-card.r1::after{animation:none;}
+    .wr-content > *, .wr-anchor, .wr-card, .wr-card:first-child::after{animation:none;}
     .wr-shade{transition:none;}
     .wrapped-btn{transition:none;}
   }

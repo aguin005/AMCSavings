@@ -2,7 +2,7 @@
   // The page and this script are cached separately, so right after an update a browser can pair
   // an old cached page with this script. Reload once to get the matching page rather than run
   // against markup this script doesn't know. Keep BUILD equal to data-build in index.html.
-  const BUILD = '12';
+  const BUILD = '13';
   try {
     if(document.documentElement.getAttribute('data-build') !== BUILD){
       // A reload has just re-checked the page with the server, so another one can't help
@@ -1913,7 +1913,8 @@
         count: list.length,
         minutes: list.reduce((s, m) => s + (Number(m.runtime) || 0), 0),
         rating: rated.length ? rated.reduce((s, m) => s + Number(m.rating), 0) / rated.length : 0,
-        poster: (list.slice().reverse().find(m => m.posterPath) || {}).posterPath || ''
+        poster: (list.slice().reverse().find(m => m.posterPath) || {}).posterPath || '',
+        movies: list // in the order you saw them
       };
     }).sort((a, b) => b.count - a.count || b.minutes - a.minutes);
 
@@ -2562,24 +2563,29 @@
         <div class="wr-note">Your genre map: the more movies, the bigger the island.</div>` });
     }
 
-    // Director cards, like trading cards: your top three directors
-    if(w.directors.length >= 2 || (w.directors.length && w.directors[0].count >= 2)){
-      const cards = w.directors.slice(0, 3);
-      const top = cards[0];
-      const stat = (label, value) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
-      const card = (d, i) => `
-        <div class="wr-card r${i + 1}">
-          <div class="wr-card-art">${d.poster ? wrPosterImg(d.poster) : `<span aria-hidden="true">${e(initials(d.name))}</span>`}<b class="wr-card-rank">#${i + 1}</b>${d.rating ? `<b class="wr-card-rating" aria-label="Rated ${d.rating.toFixed(1)}">★ ${d.rating.toFixed(1)}</b>` : ''}</div>
-          <div class="wr-card-name">${e(d.name)}</div>
-          <dl class="wr-card-stats">${stat(d.count === 1 ? 'Movie' : 'Movies', d.count)}${d.minutes ? stat('Time', fmtHours(d.minutes)) : ''}</dl>
+    // Your top director, dealt out as trading cards: one card for each of their movies you saw
+    const director = w.directors[0];
+    if(director && director.count >= 2){
+      const MAX_CARDS = 6;
+      const dealt = director.count > MAX_CARDS ? director.movies.slice(0, MAX_CARDS - 1) : director.movies;
+      const rest = director.count - dealt.length;
+      const day = (iso) => { const d = parseDate(iso); return d ? d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : ''; };
+      const card = (m, i) => {
+        const rating = Number(m.rating) > 0 ? Number(m.rating).toFixed(1) : '';
+        return `
+        <div class="wr-card" style="--i:${i}">
+          <div class="wr-card-art">${m.posterPath ? wrPosterImg(m.posterPath) : `<span aria-hidden="true">${e(initials(m.title || '?'))}</span>`}${rating ? `<b class="wr-card-rating" aria-label="Rated ${rating}">★ ${rating}</b>` : ''}</div>
+          <div class="wr-card-name">${e(m.title || 'Untitled')}</div>
+          <div class="wr-card-line"><span>${day(m.date)}</span>${m.runtime ? `<b>${fmtHours(Number(m.runtime))}</b>` : ''}</div>
         </div>`;
+      };
+      const more = rest ? `
+        <div class="wr-card wr-card-more" style="--i:${dealt.length}"><strong>+${rest}</strong> <small>more</small></div>` : '';
       slides.push({ palette: 'pink', scene: { scrim: 0.5 }, html: `
-        <div class="wr-kicker">Your director cards</div>
-        <div class="wr-title wr-title-lg">${top.count >= 2 ? e(top.name) : 'Your top directors'}</div>
-        <div class="wr-text">${top.count >= 2
-          ? `led your year with ${plural(top.count, 'movie')}${top.minutes ? `, ${fmtHours(top.minutes)} in all` : ''}.`
-          : `A different director almost every time. Here are the ${cards.length === 2 ? 'two' : 'three'} you spent the most time with.`}</div>
-        <div class="wr-cards n${cards.length}" data-peak="0.75" data-s="0.42">${cards.map(card).join('')}</div>` });
+        <div class="wr-kicker">Your top director</div>
+        <div class="wr-title wr-title-lg">${e(director.name)}</div>
+        <div class="wr-text">You saw ${plural(director.count, 'movie')} by them${director.minutes ? `, ${fmtHours(director.minutes)} in all` : ''}. ${rest ? `Here are the first ${dealt.length}, in the order you saw them.` : 'Here they are, in the order you saw them.'}</div>
+        <div class="wr-cards${dealt.length + (rest ? 1 : 0) === 2 ? ' c2' : ''}" data-peak="0.75" data-s="0.42">${dealt.map(card).join('')}${more}</div>` });
     }
 
     // Your longest sit: the tallest peak, next to your next two longest
