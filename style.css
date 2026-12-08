@@ -1380,7 +1380,7 @@
     width:28px; height:28px;
     flex-shrink:0;
     border-radius:50%;
-    background:var(--red);
+    background:conic-gradient(from 200deg, #FF2D55, #FF7A1A, #FFE04D, #2BF5A0, #3DE1FF, #B44DFF, #FF2D55);
   }
   .wrapped-play::after{ /* play triangle */
     content:"";
@@ -1393,7 +1393,8 @@
   @media (hover:hover){ .wrapped-btn:hover{transform:translateY(-1px); box-shadow:var(--shadow-lg);} }
   @media (pointer: coarse){ .wrapped-btn{min-height:48px;} }
 
-  /* Wrapped: the story. Each slide sets data-theme; the colors are the story's own, in light or dark mode. */
+  /* Wrapped: the story. Always dark, whatever the app's theme: a near-black base, glowing contour lines drawn
+     on a canvas underneath, and film grain over everything. Each slide sets its palette as --wr-c1 to --wr-c3. */
   html.wrapped-open{overflow:hidden;}
   .wrapped{
     position:fixed;
@@ -1402,14 +1403,16 @@
     display:flex;
     align-items:center;
     justify-content:center;
-    background:rgba(8,8,12,0.88);
+    background:rgba(4,4,6,0.9);
     touch-action:none; /* a swipe on the story never scrolls the page behind it on iPhone */
     overscroll-behavior:contain;
   }
   .wrapped[hidden]{display:none;}
   .wr-story{
-    --wr-bg:#E4002B; --wr-ink:#FFFFFF; --wr-dim:#FFFFFF; --wr-accent:#FFD60A; --wr-muted:rgba(255,255,255,0.3);
+    --wr-bg:#07070A; --wr-ink:#F7F4EE; --wr-dim:rgba(247,244,238,0.74); --wr-line:rgba(247,244,238,0.2);
+    --wr-c1:#FF2D55; --wr-c2:#FF7A1A; --wr-c3:#FFE04D;
     position:relative;
+    isolation:isolate;
     width:min(430px, 100vw);
     height:min(880px, 100vh);
     height:min(880px, 100dvh);
@@ -1417,23 +1420,37 @@
     overflow:hidden;
     background:var(--wr-bg);
     color:var(--wr-ink);
-    transition:background-color 0.35s ease, color 0.35s ease;
   }
-  .wr-story[data-theme="dark"]{--wr-bg:#14151A; --wr-ink:#F2EFEA; --wr-dim:#B3B3BD; --wr-accent:#FF4D61; --wr-muted:rgba(242,239,234,0.18);}
-  .wr-story[data-theme="cream"]{--wr-bg:#F6EFE4; --wr-ink:#141414; --wr-dim:#55555D; --wr-accent:#E4002B; --wr-muted:rgba(20,20,20,0.14);}
-  .wr-story[data-theme="gold"]{--wr-bg:#FFC72C; --wr-ink:#141414; --wr-dim:#3B382F; --wr-accent:#A6001F; --wr-muted:rgba(20,20,20,0.16);}
-  .wr-story::before{ /* a big ring, for some Wrapped-style shape */
+  .wr-terrain{position:absolute; inset:0; z-index:0; width:100%; height:100%; pointer-events:none;}
+  .wr-story::before{ /* dark corners */
     content:"";
     position:absolute;
-    right:-130px; bottom:-130px;
-    width:360px; height:360px;
-    border-radius:50%;
-    border:34px solid var(--wr-muted);
+    inset:0;
+    z-index:1;
+    background:radial-gradient(ellipse 75% 65% at 50% 50%, rgba(0,0,0,0) 60%, rgba(0,0,0,0.5));
+    pointer-events:none;
+  }
+  .wr-shade{ /* shade at the top, behind the words; each slide sets how much */
+    position:absolute;
+    inset:0 0 45% 0;
+    z-index:1;
+    background:linear-gradient(rgba(7,7,10,0.8), rgba(7,7,10,0));
+    opacity:0.5;
+    transition:opacity 0.9s ease;
+    pointer-events:none;
+  }
+  .wr-story::after{ /* film grain, over everything, for a printed feel */
+    content:"";
+    position:absolute;
+    inset:0;
+    z-index:5;
+    background-image:var(--wr-grain, none);
+    background-size:128px 128px;
     pointer-events:none;
   }
   .wr-progress{position:absolute; top:12px; left:12px; right:12px; z-index:3; display:flex; gap:4px;}
-  .wr-progress span{flex:1; height:3px; border-radius:2px; background:var(--wr-muted);}
-  .wr-progress span.done{background:var(--wr-ink);}
+  .wr-progress span{flex:1; height:3px; border-radius:2px; background:rgba(247,244,238,0.22);}
+  .wr-progress span.done{background:var(--wr-ink); box-shadow:0 0 8px rgba(247,244,238,0.45);}
   .wr-close{
     position:absolute;
     top:24px; right:8px;
@@ -1463,6 +1480,7 @@
     padding:6px 12px;
     border:2px solid var(--wr-ink);
     border-radius:999px;
+    background:rgba(7,7,10,0.7);
     color:var(--wr-ink);
     font-family:'IBM Plex Mono', monospace;
     font-size:13px;
@@ -1471,37 +1489,63 @@
   .wr-next:focus-visible::after{content:"Next \203A"; right:16px;}
   .wr-prev:focus-visible::after{content:"\2039  Back"; left:16px;}
   .wr-zone[aria-disabled="true"]:focus-visible::after{opacity:0.4;}
+
   .wr-slide{
     position:absolute;
     inset:0;
     z-index:2;
     display:flex;
     flex-direction:column;
-    justify-content:center;
-    padding:80px 30px 48px;
+    justify-content:flex-start;
+    --pad:28px;
+    padding:76px var(--pad) 40px;
     overflow:hidden;
     pointer-events:none; /* taps go through to the halves underneath... */
   }
   .wr-slide button{pointer-events:auto;} /* ...except on the slide's own buttons */
-  .wr-content > *{animation:wrIn 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both;}
+  .wr-slide.center{justify-content:center; text-align:center;}
+  .wr-slide.intro{padding-bottom:34px;}
+  .wr-slide.intro .wr-content{flex:1; min-height:0; display:flex; flex-direction:column; align-items:center; text-align:center;}
+  .wr-slide.intro .wr-hero{margin:auto 0;}
+  .wr-content > *{animation:wrIn 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;}
   .wr-content > :nth-child(2){animation-delay:0.08s;}
   .wr-content > :nth-child(3){animation-delay:0.16s;}
   .wr-content > :nth-child(4){animation-delay:0.24s;}
   .wr-content > :nth-child(n+5){animation-delay:0.32s;}
   @keyframes wrIn{from{opacity:0; transform:translateY(18px);}}
+
+  /* Type: heavy and graphic, so a word or a number can carry a slide */
   .wr-kicker{
+    width:fit-content;
+    padding:5px 12px 4px;
+    border:1.5px solid var(--wr-c2);
+    border-radius:999px;
+    background:rgba(7,7,10,0.55);
     font-family:'IBM Plex Mono', monospace;
-    font-size:13px;
+    font-size:12px;
     font-weight:500;
     letter-spacing:0.14em;
     text-transform:uppercase;
-    color:var(--wr-dim);
-    margin-bottom:12px;
+    color:var(--wr-ink);
+    margin-bottom:16px;
+  }
+  .wr-slide.center .wr-kicker, .wr-slide.intro .wr-kicker, .wr-sumhead .wr-kicker{margin-inline:auto;}
+  /* Gradient-filled words: the slide's two brightest colors */
+  .wr-big, .wr-title-xl, .wr-twin-pct, .wr-type strong{
+    background:linear-gradient(100deg, var(--wr-c2), var(--wr-c3) 75%);
+    -webkit-background-clip:text;
+    background-clip:text;
+    -webkit-text-fill-color:transparent;
+    color:transparent;
   }
   .wr-big{
+    width:fit-content;
+    max-width:100%;
+    padding-right:0.04em; /* room for the last letter's gradient */
     font-family:'Archivo Black', sans-serif;
     font-size:clamp(72px, 26vw, 118px);
     line-height:0.95;
+    letter-spacing:-0.02em;
     margin-bottom:8px;
     overflow-wrap:anywhere;
     font-variant-numeric:tabular-nums;
@@ -1509,72 +1553,279 @@
   .wr-big .wr-num{white-space:nowrap;}
   .wr-num.long{font-size:0.72em;} /* "$1,413" and up still fit across a phone */
   .wr-big-sm{font-size:clamp(48px, 15vw, 72px); margin-top:6px;}
-  .wr-title{font-family:'Archivo Black', sans-serif; font-size:26px; line-height:1.12; margin-bottom:12px; overflow-wrap:anywhere;}
+  .wr-title{font-family:'Archivo Black', sans-serif; font-size:27px; line-height:1.1; letter-spacing:-0.01em; margin-bottom:12px; overflow-wrap:anywhere; text-shadow:0 2px 18px rgba(7,7,10,0.9);}
   .wr-title-lg{font-size:clamp(30px, 9vw, 40px);}
-  .wr-title-xl{font-size:clamp(36px, 11.5vw, 52px); line-height:1.02;}
-  .wr-text{font-size:17px; line-height:1.45; color:var(--wr-dim); margin-top:6px; max-width:34ch;}
-  .wr-years{display:flex; flex-wrap:wrap; gap:8px; margin-top:26px;}
+  .wr-title-xl{font-size:clamp(36px, 11.5vw, 54px); line-height:1.02; text-shadow:none; padding-bottom:0.04em;}
+  .wr-text{font-size:17px; line-height:1.45; color:var(--wr-dim); margin-top:6px; max-width:34ch; text-shadow:0 1px 12px rgba(7,7,10,0.95);}
+  .wr-slide.center .wr-text, .wr-slide.intro .wr-text{margin-inline:auto;}
+  .wr-small{font-size:14px;}
+  .wr-label{font-family:'IBM Plex Mono', monospace; font-size:12px; font-weight:500; letter-spacing:0.12em; text-transform:uppercase; color:var(--wr-c3); margin-bottom:8px;}
+  .wr-note{margin-top:16px; font-family:'IBM Plex Mono', monospace; font-size:12px; line-height:1.5; color:var(--wr-dim); max-width:36ch;}
+
+  /* The title card: 2026 WRAPPED, ringed by the globe */
+  .wr-hero{
+    position:relative;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    font-family:'Archivo Black', sans-serif;
+    line-height:0.84;
+    text-transform:uppercase;
+    color:var(--wr-ink);
+  }
+  .wr-hero::before{ /* a dark pool behind the words: the lines ring them and they still read */
+    content:"";
+    position:absolute;
+    inset:-20% -10%;
+    z-index:-1;
+    background:radial-gradient(closest-side, rgba(7,7,10,0.8), rgba(7,7,10,0));
+  }
+  .wr-hero-year{font-size:clamp(96px, 31vw, 136px); letter-spacing:-0.035em;}
+  .wr-hero-word{font-size:clamp(46px, 14.5vw, 64px); letter-spacing:0.01em; margin-top:0.12em;}
+  .wr-foot{width:100%;}
+  .wr-years{display:flex; flex-wrap:wrap; justify-content:center; gap:8px; margin-top:20px;}
   .wr-chip{
     padding:8px 16px;
     border:2px solid var(--wr-ink);
     border-radius:999px;
-    background:transparent;
+    background:rgba(7,7,10,0.5);
     color:var(--wr-ink);
     font-family:'IBM Plex Mono', monospace;
     font-size:14px;
     font-weight:600;
   }
   .wr-chip.on{background:var(--wr-ink); color:var(--wr-bg);}
-  .wr-posters{display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:8px; margin-top:24px; max-width:320px;}
-  .wr-posters img{width:100%; aspect-ratio:2 / 3; object-fit:cover; border-radius:4px; background:var(--wr-muted);}
-  .wr-bars{display:flex; align-items:flex-end; gap:6px; height:130px; margin-top:26px;}
-  .wr-bar-col{flex:1; min-width:0; height:100%; display:flex; flex-direction:column; align-items:center; justify-content:flex-end;}
-  .wr-bar{width:100%; max-width:24px; border-radius:4px 4px 2px 2px; background:var(--wr-muted);}
-  .wr-bar-col.top .wr-bar{background:var(--wr-accent);}
-  .wr-bar-val{min-height:16px; margin-bottom:4px; font-family:'IBM Plex Mono', monospace; font-size:13px; font-weight:600;}
-  .wr-bar-lbl{margin-top:6px; font-family:'IBM Plex Mono', monospace; font-size:11px; color:var(--wr-dim);}
+
+  /* Opening night: the first poster of the year, rings spreading out behind it */
+  .wr-poster{
+    position:relative;
+    width:min(46%, 200px);
+    aspect-ratio:2 / 3;
+    margin:4px auto 22px;
+    border-radius:10px;
+    overflow:hidden;
+    transform:rotate(-2.5deg);
+    background:linear-gradient(150deg, var(--wr-c1), var(--wr-c2));
+    box-shadow:0 0 0 1px rgba(247,244,238,0.16), 0 24px 70px -12px var(--wr-c1);
+  }
+  .wr-poster img{display:block; width:100%; height:100%; object-fit:cover;}
+  .wr-poster-blank{display:grid; place-items:center; height:100%; font-family:'Archivo Black', sans-serif; font-size:56px; color:rgba(7,7,10,0.7);}
+
+  /* Charts drawn as landscape: labels pinned to the hills (placed by the terrain code) */
+  .wr-anchors{position:absolute; inset:0; pointer-events:none;}
+  .wr-anchor{position:absolute; left:0; top:0; white-space:nowrap; animation:wrFade 0.6s 0.4s both;}
+  @keyframes wrFade{from{opacity:0;}}
+  .wr-tag{font-family:'IBM Plex Mono', monospace; font-size:11px; font-weight:500; color:var(--wr-dim); text-shadow:0 1px 6px rgba(7,7,10,0.9);}
+  .wr-tag.below{transform:translate(-50%, 8px);}
+  .wr-tag.above{transform:translate(-50%, calc(-100% - 4px));}
+  .wr-tag.on{color:var(--wr-ink); font-weight:600;}
+  .wr-tag.above.on{font-family:'Archivo Black', sans-serif; font-size:17px; font-weight:400; color:var(--wr-c3);}
+  .wr-tag.island{
+    transform:translate(-50%, -50%);
+    padding:4px 10px;
+    border:1px solid var(--wr-line);
+    border-radius:999px;
+    background:rgba(7,7,10,0.72);
+    font-family:'Public Sans', sans-serif;
+    font-size:12px;
+    font-weight:600;
+    color:var(--wr-ink);
+  }
+  .wr-tag.island em{margin-left:4px; font-family:'IBM Plex Mono', monospace; font-style:normal; color:var(--wr-c3);}
+  .wr-tag.island.on{border-color:var(--wr-c2); font-size:14px;}
+  .wr-pin{display:flex; flex-direction:column; align-items:center; transform:translate(-50%, -100%);}
+  .wr-pin b{padding:5px 11px; border-radius:999px; background:var(--wr-ink); color:var(--wr-bg); font-family:'IBM Plex Mono', monospace; font-size:12px; font-weight:600; box-shadow:0 0 24px var(--wr-c2);}
+  .wr-pin i{width:2px; height:34px; background:linear-gradient(var(--wr-ink), var(--wr-c3));}
+  .wr-pin::after{content:""; width:10px; height:10px; margin-top:-5px; border-radius:50%; background:var(--wr-c3); box-shadow:0 0 0 4px rgba(7,7,10,0.7), 0 0 18px var(--wr-c3);}
+  .wr-screen{
+    height:4px;
+    transform:translate(-50%, -50%);
+    border-radius:2px;
+    background:linear-gradient(90deg, transparent, var(--wr-ink) 18%, var(--wr-ink) 82%, transparent);
+    box-shadow:0 0 22px 2px var(--wr-c2);
+    text-align:center;
+  }
+  .wr-screen span{position:relative; top:-20px; font-family:'IBM Plex Mono', monospace; font-size:10px; letter-spacing:0.3em; text-transform:uppercase; color:var(--wr-dim);}
+
   .wr-rank{list-style:none; margin:22px 0 0; padding:0; display:flex; flex-direction:column; gap:12px;}
   .wr-rank-name{display:block; font-size:14px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
   .wr-rank-line{display:flex; align-items:center; gap:8px; margin-top:4px;}
-  .wr-rank-bar{height:8px; min-width:4px; border-radius:0 4px 4px 0; background:var(--wr-accent);}
+  .wr-rank-bar{height:8px; min-width:4px; border-radius:0 4px 4px 0; background:linear-gradient(90deg, var(--wr-c1), var(--wr-c3)); box-shadow:0 0 12px -2px var(--wr-c2);}
   .wr-rank-count{font-family:'IBM Plex Mono', monospace; font-size:13px; font-weight:600;}
-  .wr-pair{margin-top:22px;}
-  .wr-pair .wr-kicker{margin-bottom:4px;}
-  .wr-pair-title{font-family:'Archivo Black', sans-serif; font-size:24px; line-height:1.15; overflow-wrap:anywhere;}
-  .wr-pair .wr-text{margin-top:2px;}
+
+  /* Director cards: a fanned hand of trading cards, foil on the top one */
+  .wr-cards{display:grid; justify-items:center; margin-top:26px; padding-bottom:20px;}
+  .wr-card{
+    position:relative;
+    grid-area:1 / 1;
+    width:min(38%, 150px);
+    padding:6px 6px 10px;
+    border:2px solid transparent;
+    border-radius:14px;
+    background:linear-gradient(#14141C, #0B0B10) padding-box, linear-gradient(140deg, var(--wr-c1), var(--wr-c2), var(--wr-c3)) border-box;
+    box-shadow:0 18px 40px -10px rgba(0,0,0,0.9);
+    text-align:left;
+  }
+  .wr-card.r1{z-index:3;}
+  .wr-card.r2{z-index:2; transform:translate(-90%, 16px) rotate(-5deg);}
+  .wr-card.r3{z-index:1; transform:translate(90%, 16px) rotate(5deg);}
+  .wr-cards.n2 .wr-card.r1{transform:translate(-46%, 0) rotate(-4deg);}
+  .wr-cards.n2 .wr-card.r2{transform:translate(46%, 14px) rotate(6deg);}
+  /* The cards behind have an edge under the top card, so their words keep clear of it */
+  .wr-cards.n3 .wr-card.r2 .wr-card-name{padding-right:10%;}
+  .wr-cards.n3 .wr-card.r2 .wr-card-stats{padding-right:15%;}
+  .wr-cards.n3 .wr-card.r3 .wr-card-name, .wr-cards.n2 .wr-card.r2 .wr-card-name{padding-left:10%;}
+  .wr-cards.n3 .wr-card.r3 .wr-card-stats, .wr-cards.n2 .wr-card.r2 .wr-card-stats{padding-left:15%;}
+  .wr-cards.n3 .wr-card.r3 .wr-card-name, .wr-cards.n2 .wr-card.r2 .wr-card-name{text-align:right;}
+  .wr-card.r1::after{ /* holographic foil */
+    content:"";
+    position:absolute;
+    inset:0;
+    border-radius:12px;
+    background:linear-gradient(115deg, transparent 25%, rgba(255,255,255,0.26) 38%, rgba(61,225,255,0.2) 45%, rgba(255,61,180,0.2) 52%, transparent 65%);
+    background-size:250% 100%;
+    mix-blend-mode:screen;
+    animation:wrFoil 4.5s ease-in-out infinite;
+    pointer-events:none;
+  }
+  @keyframes wrFoil{0%, 100%{background-position:100% 0;} 50%{background-position:0% 0;}}
+  .wr-card-art{position:relative; aspect-ratio:1; border-radius:9px; overflow:hidden; background:linear-gradient(150deg, var(--wr-c1), var(--wr-c3));}
+  .wr-card-art img{display:block; width:100%; height:100%; object-fit:cover; object-position:50% 20%;}
+  .wr-card-art > span{display:grid; place-items:center; height:100%; font-family:'Archivo Black', sans-serif; font-size:40px; color:rgba(7,7,10,0.7);}
+  .wr-card-rank, .wr-card-rating{position:absolute; top:6px; left:6px; padding:2px 7px; border-radius:999px; background:rgba(7,7,10,0.8); font-family:'IBM Plex Mono', monospace; font-size:11px; font-weight:600; color:var(--wr-ink);}
+  .wr-card-rating{left:auto; right:6px; color:var(--wr-c3);}
+  .wr-card-name{
+    display:-webkit-box;
+    -webkit-line-clamp:3;
+    -webkit-box-orient:vertical;
+    overflow:hidden;
+    margin:8px 2px 6px;
+    font-family:'Archivo Black', sans-serif;
+    font-size:15px;
+    line-height:1.1;
+    overflow-wrap:anywhere;
+  }
+  /* Stat lines, like the back of a trading card */
+  .wr-card-stats{display:grid; gap:3px; margin:0 2px;}
+  .wr-card-stats > div{display:flex; align-items:baseline; justify-content:space-between; gap:6px; padding-top:3px; border-top:1px solid rgba(247,244,238,0.14);}
+  .wr-card-stats dt{font-family:'IBM Plex Mono', monospace; font-size:9px; letter-spacing:0.08em; text-transform:uppercase; color:var(--wr-dim);}
+  .wr-card-stats dd{margin:0; font-family:'Archivo Black', sans-serif; font-size:13px; white-space:nowrap;}
+
+  /* Movie twin: you and the movie, side by side */
+  .wr-twin{display:flex; align-items:center; justify-content:center; gap:12px; margin:6px 0 20px;}
+  .wr-twin-you, .wr-twin-movie{
+    width:112px; height:112px;
+    flex-shrink:0;
+    border-radius:50%;
+    overflow:hidden;
+    box-shadow:0 0 0 2px var(--wr-c2), 0 0 40px -4px var(--wr-c1);
+  }
+  .wr-twin-you{display:grid; place-items:center; background:radial-gradient(circle at 32% 28%, var(--wr-c3), var(--wr-c2) 48%, var(--wr-c1)); font-family:'Archivo Black', sans-serif; font-size:24px; text-transform:uppercase; color:var(--wr-bg);}
+  .wr-twin-movie{background:linear-gradient(150deg, var(--wr-c1), var(--wr-c3));}
+  .wr-twin-movie img{display:block; width:100%; height:100%; object-fit:cover;}
+  .wr-twin-movie > span{display:grid; place-items:center; height:100%; font-family:'Archivo Black', sans-serif; font-size:30px; color:rgba(7,7,10,0.7);}
+  .wr-twin-pct{font-family:'Archivo Black', sans-serif; font-size:30px; line-height:1;}
+  .wr-traits{list-style:none; margin:16px auto 0; padding:0; display:flex; flex-direction:column; gap:8px; max-width:32ch; text-align:left;}
+  .wr-traits li{display:flex; gap:10px; font-size:15px; line-height:1.35; color:var(--wr-ink); text-shadow:0 1px 10px rgba(7,7,10,0.95);}
+  .wr-traits li::before{content:"\2713"; flex-shrink:0; width:22px; height:22px; border-radius:50%; display:grid; place-items:center; background:var(--wr-c2); color:var(--wr-bg); font-size:12px; font-weight:700; text-shadow:none;}
+
+  /* Movie personality: a meter for each leaning, the dot on the side you lean to */
+  .wr-meters{display:flex; flex-direction:column; gap:16px; margin-top:24px;}
+  .wr-meter-ends{display:flex; justify-content:space-between; gap:12px; font-family:'IBM Plex Mono', monospace; font-size:11px; letter-spacing:0.06em; text-transform:uppercase; color:var(--wr-dim);}
+  .wr-meter-ends .on{color:var(--wr-ink); font-weight:600;}
+  .wr-meter-track{position:relative; height:4px; margin-top:8px; border-radius:2px; background:var(--wr-line);}
+  .wr-meter-fill{position:absolute; top:0; bottom:0; border-radius:2px; background:linear-gradient(90deg, var(--wr-c1), var(--wr-c3));}
+  .wr-meter-dot{position:absolute; top:50%; width:14px; height:14px; border-radius:50%; transform:translate(-50%, -50%); background:var(--wr-c3); box-shadow:0 0 0 3px rgba(7,7,10,0.9), 0 0 14px var(--wr-c2);}
+
+  /* The summary card */
+  .wr-sumhead{position:relative; display:flex; flex-direction:column; align-items:center; text-align:center;}
+  .wr-hero.sm{margin:2px 0 12px;}
+  .wr-hero.sm .wr-hero-year{font-size:clamp(62px, 20vw, 88px);}
+  .wr-hero.sm .wr-hero-word{font-size:clamp(30px, 9.4vw, 42px);}
+  .wr-sumhead .wr-label{margin-bottom:0; color:var(--wr-ink); text-shadow:0 1px 10px rgba(7,7,10,0.95);}
+  /* The stats sit on a dark panel the globe's rings fade into */
+  .wr-sumbody{margin:12px calc(-1 * var(--pad)) 0; padding:8px var(--pad) 0; background:linear-gradient(rgba(7,7,10,0), rgba(7,7,10,0.94) 34px);}
+  .wr-type{margin-top:18px;}
+  .wr-type span{display:block; font-family:'IBM Plex Mono', monospace; font-size:11px; letter-spacing:0.12em; text-transform:uppercase; color:var(--wr-dim);}
+  .wr-type strong{display:block; width:fit-content; margin-top:3px; font-family:'Archivo Black', sans-serif; font-size:24px; font-weight:400; line-height:1.12;}
   .wr-summary{display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:14px 18px; margin:16px 0 0;}
   .wr-summary dt{font-family:'IBM Plex Mono', monospace; font-size:11px; letter-spacing:0.1em; text-transform:uppercase; color:var(--wr-dim);}
   .wr-summary dd{margin:3px 0 0; font-family:'Archivo Black', sans-serif; font-size:19px; line-height:1.15; overflow-wrap:anywhere;}
-  .wr-actions{display:flex; flex-wrap:wrap; gap:10px; margin-top:26px;}
+  .wr-actions{display:flex; flex-wrap:wrap; gap:10px; margin-top:24px;}
   .wr-action{min-height:44px; padding:10px 18px; border-radius:999px; background:var(--wr-ink); color:var(--wr-bg); font-size:15px;}
-  .wr-action.ghost{background:transparent; color:var(--wr-ink); border:2px solid var(--wr-ink);}
+  .wr-action.ghost{background:rgba(7,7,10,0.5); color:var(--wr-ink); border:2px solid rgba(247,244,238,0.6);}
+
   @media (max-width: 560px){
-    .wrapped{background:#08080C;}
+    .wrapped{background:var(--wr-bg, #07070A);}
     .wr-story{width:100vw; height:100vh; height:100dvh; border-radius:0;}
   }
   @media (max-height: 680px){
     /* Short screens and sideways phones: tighter slides so nothing falls off the bottom */
-    .wr-slide{padding:62px 26px 26px;}
+    .wr-slide{--pad:26px; padding:62px var(--pad) 26px;}
+    .wr-kicker{margin-bottom:12px;}
     .wr-big{font-size:clamp(56px, 18vw, 84px);}
     .wr-title-xl{font-size:clamp(30px, 9vw, 40px);}
     .wr-text{font-size:15px;}
-    .wr-bars{height:84px; margin-top:16px;}
-    .wr-posters{grid-template-columns:repeat(8, minmax(0,1fr)); max-width:none; margin-top:16px;}
-    .wr-summary{gap:10px 14px;}
+    .wr-note{margin-top:10px; font-size:11px;}
+    .wr-hero-year{font-size:clamp(80px, 26vw, 110px);}
+    .wr-hero-word{font-size:clamp(38px, 12vw, 52px);}
+    .wr-poster{width:min(34%, 150px); margin-bottom:16px;}
+    .wr-cards{margin-top:16px;}
+    .wr-card{width:min(36%, 140px);}
+    .wr-card-name{font-size:13px;}
+    .wr-twin-you, .wr-twin-movie{width:88px; height:88px;}
+    .wr-traits{gap:6px; margin-top:10px;}
+    .wr-traits li{font-size:14px;}
+    .wr-meters{gap:12px; margin-top:16px;}
+    .wr-hero.sm .wr-hero-year{font-size:clamp(52px, 16vw, 72px);}
+    .wr-hero.sm .wr-hero-word{font-size:clamp(26px, 8vw, 34px);}
+    .wr-hero.sm{margin-bottom:8px;}
+    .wr-type{margin-top:12px;}
+    .wr-type strong{font-size:20px;}
+    .wr-summary{gap:10px 14px; margin-top:12px;}
     .wr-summary dd{font-size:16px;}
     .wr-actions{margin-top:16px;}
   }
+  @media (max-width: 360px){
+    /* Small phones: the fan of cards uses the whole width */
+    .wr-card{width:39%; padding:4px 4px 8px;}
+    .wr-card-name{font-size:12px;}
+    .wr-card-stats dd{font-size:11px;}
+  }
+  @media (max-height: 600px){
+    .wr-rank{display:none;} /* the pin on the landscape needs the room; the words above give the counts */
+  }
   @media (max-height: 450px){
-    /* Sideways phones: the summary goes to three columns so it and its buttons fit */
-    .wr-slide{padding:56px 22px 14px;}
+    .wr-screen{display:none;}
+    /* Sideways phones: small pictures, the summary in three columns, so everything and its buttons fit */
+    .wr-slide{--pad:22px; padding:56px var(--pad) 14px;}
     .wr-title-lg{font-size:24px;}
+    .wr-big{font-size:clamp(48px, 14vw, 64px);}
+    .wr-hero-year{font-size:72px;}
+    .wr-hero-word{font-size:34px;}
+    .wr-slide.intro .wr-foot .wr-text{display:none;}
+    .wr-poster{width:72px; margin:0 auto 10px;}
+    .wr-small, .wr-note{display:none;}
+    .wr-cards{margin-top:10px; padding-bottom:12px;}
+    .wr-card{width:104px; padding:4px 4px 6px;}
+    .wr-card-name{font-size:11px; margin:5px 1px 3px;}
+    .wr-card-stats dd{font-size:11px;}
+    .wr-twin{margin:0 0 10px;}
+    .wr-twin-you, .wr-twin-movie{width:64px; height:64px; font-size:16px;}
+    .wr-twin-pct{font-size:22px;}
+    .wr-traits li{font-size:13px;}
+    .wr-meters{display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px 16px; margin-top:10px;}
+    .wr-rank{margin-top:10px; gap:6px;}
+    .wr-sumhead .wr-hero{display:none;}
+    .wr-type{margin-top:6px;}
+    .wr-type strong{font-size:17px;}
     .wr-summary{grid-template-columns:repeat(3, minmax(0,1fr)); gap:8px 12px; margin-top:8px;}
     .wr-summary dd{font-size:14px;}
     .wr-actions{margin-top:12px;}
     .wr-action{min-height:40px; padding:6px 14px;}
   }
   @media (prefers-reduced-motion: reduce){
-    .wr-content > *{animation:none;}
-    .wr-story{transition:none;}
+    .wr-content > *, .wr-anchor, .wr-card.r1::after{animation:none;}
+    .wr-shade{transition:none;}
     .wrapped-btn{transition:none;}
   }

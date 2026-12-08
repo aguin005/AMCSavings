@@ -2,7 +2,7 @@
   // The page and this script are cached separately, so right after an update a browser can pair
   // an old cached page with this script. Reload once to get the matching page rather than run
   // against markup this script doesn't know. Keep BUILD equal to data-build in index.html.
-  const BUILD = '11';
+  const BUILD = '12';
   try {
     if(document.documentElement.getAttribute('data-build') !== BUILD){
       // A reload has just re-checked the page with the server, so another one can't help
@@ -1767,15 +1767,20 @@
     });
   });
 
-  // ===== Wrapped: one year at the movies told as a story of slides, like Spotify Wrapped =====
+  // ===== Wrapped: one year at the movies, told as a story of slides =====
+  // The look: a near-black base, glowing contour lines like a topographic map, film grain and heavy type.
+  // Each slide's landscape is drawn from its own data (a hill for every week you went, a peak for every month,
+  // a globe around the year). The lines ripple outward at the pace you went to the movies, and a tap sends a ripple.
   const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const PERSONAS = {
-    'Morning': { name: 'The Early Bird', blurb: 'First show of the day and the whole theater to yourself. You know the secret.' },
-    'Afternoon': { name: 'The Matinee Regular', blurb: 'Sunshine outside, the big screen inside. Afternoons are made for movies.' },
-    'Evening': { name: 'The Prime-Time Regular', blurb: 'Dinner, then a movie. You go when the big shows go.' },
-    'Late night': { name: 'The Night Owl', blurb: 'The later the showtime, the better the movie. The city sleeps and you are at the movies.' }
+    'Morning': { name: 'The Early Bird', blurb: 'First show of the day and the whole theater to yourself. You know the secret.', palette: 'gold' },
+    'Afternoon': { name: 'The Matinee Regular', blurb: 'Sunshine outside, the big screen inside. Afternoons are made for movies.', palette: 'gold' },
+    'Evening': { name: 'The Prime-Time Regular', blurb: 'Dinner, then a movie. You go when the big shows go.', palette: 'pink' },
+    'Late night': { name: 'The Night Owl', blurb: 'The later the showtime, the better the movie. The city sleeps and you are at the movies.', palette: 'violet' }
   };
-  const WRAPPED_MAX_ROWS = 7; // stats on the summary card, so the saved picture never runs out of room
+  const SLOT_SHOWS = { 'Morning': 'A morning show', 'Afternoon': 'An afternoon show', 'Evening': 'An evening show', 'Late night': 'A late-night show' };
+  const WRAPPED_MAX_ROWS = 6; // stats on the summary card, so the saved picture never runs out of room
+  const TMDB_IMG_LG = 'https://image.tmdb.org/t/p/w342'; // posters in Wrapped are big enough to need more pixels
 
   // Years with dated movies, newest first
   function wrappedYears(movies){
@@ -1812,7 +1817,6 @@
     w.net = w.ticketValue - w.subCost;
     w.minutes = movies.reduce((s, m) => s + (Number(m.runtime) || 0), 0);
     w.withRuntime = movies.filter(m => Number(m.runtime) > 0).length;
-    w.posters = movies.filter(m => m.posterPath).map(m => m.posterPath);
 
     // When: months, weekdays, the biggest day, and the longest run of weeks with a movie
     w.months = new Array(12).fill(0);
@@ -1842,21 +1846,27 @@
     w.streak = streak.length;
     w.streakFirst = weeks.get(streak.from)[0];
     w.streakLast = weeks.get(streak.to).slice(-1)[0];
+    // The landscape of the year: movies in each week, and how many a week on average (it sets the ripple's pace)
+    w.firstWeek = weekNumber(new Date(year, 0, 1));
+    w.weeks = weekList.map(week => ({ week, count: weeks.get(week).length }));
+    const today = new Date();
+    const daysSoFar = year === today.getFullYear() ? dayNumber(today) - dayNumber(new Date(year, 0, 1)) + 1 : 365;
+    w.perWeek = movies.length / (Math.max(7, daysSoFar) / 7);
 
     // Where
     w.theaters = computeLocationStats(movies).theaters;
 
-    // Showtimes: the time of day picks the moviegoer type; a tie goes to the later time of day
-    const hours = movies.map(m => showtimeHour(m.time)).filter(h => h !== null);
-    w.timed = hours.length;
-    if(hours.length){
+    // Showtimes: the time of day picks the showtime type; a tie goes to the later time of day
+    w.hours = movies.map(m => showtimeHour(m.time)).filter(h => h !== null);
+    if(w.hours.length){
       const slotCounts = TIME_SLOTS.map(() => 0);
-      hours.forEach(h => { slotCounts[TIME_SLOTS.findIndex(s => h < s.until)] += 1; });
+      w.hours.forEach(h => { slotCounts[TIME_SLOTS.findIndex(s => h < s.until)] += 1; });
       const top = Math.max(...slotCounts);
       const slot = TIME_SLOTS[slotCounts.lastIndexOf(top)];
-      w.persona = { ...PERSONAS[slot.name], range: slot.range, share: top / hours.length };
+      w.slot = slot.name;
+      w.persona = { ...PERSONAS[slot.name], range: slot.range, share: top / w.hours.length };
       const hourCounts = new Map();
-      hours.forEach(h => bump(hourCounts, h));
+      w.hours.forEach(h => bump(hourCounts, h));
       w.topHour = ranked(hourCounts)[0][0];
     }
 
@@ -1865,8 +1875,16 @@
     w.seated = seated.length;
     if(seated.length){
       const seats = new Map(), rows = new Map();
-      seated.forEach(m => { bump(seats, seatLabel(m)); bump(rows, m.seatRow); });
-      [w.topSeat, w.topSeatCount] = ranked(seats)[0];
+      seated.forEach(m => {
+        const label = seatLabel(m);
+        const seat = seats.get(label) || { label, row: rowToIndex(m.seatRow), number: Number(m.seatNumber), count: 0 };
+        seat.count += 1;
+        seats.set(label, seat);
+        bump(rows, m.seatRow);
+      });
+      w.seats = [...seats.values()].sort((a, b) => b.count - a.count); // ties keep their first-seen order
+      w.topSeat = w.seats[0].label;
+      w.topSeatCount = w.seats[0].count;
       [w.topRow, w.topRowCount] = ranked(rows)[0];
       w.avgRow = seated.reduce((s, m) => s + rowToIndex(m.seatRow), 0) / seated.length;
     }
@@ -1876,11 +1894,481 @@
     movies.forEach(m => (Array.isArray(m.genres) ? m.genres : []).forEach(g => bump(genres, g)));
     w.genres = ranked(genres);
     w.longest = movies.reduce((best, m) => Number(m.runtime) > (best ? Number(best.runtime) : 0) ? m : best, null);
+    w.runtimes = movies.map(m => Number(m.runtime)).filter(r => r > 0).sort((a, b) => b - a);
     w.first = movies[0];
     w.last = movies[movies.length - 1];
+
+    // Who: directors, most movies first, then the most time spent with them
+    const directors = new Map();
+    movies.forEach(m => {
+      const name = String(m.director || '').trim();
+      if(!name) return;
+      if(!directors.has(name)) directors.set(name, []);
+      directors.get(name).push(m);
+    });
+    w.directors = [...directors.entries()].map(([name, list]) => {
+      const rated = list.filter(m => Number(m.rating) > 0);
+      return {
+        name,
+        count: list.length,
+        minutes: list.reduce((s, m) => s + (Number(m.runtime) || 0), 0),
+        rating: rated.length ? rated.reduce((s, m) => s + Number(m.rating), 0) / rated.length : 0,
+        poster: (list.slice().reverse().find(m => m.posterPath) || {}).posterPath || ''
+      };
+    }).sort((a, b) => b.count - a.count || b.minutes - a.minutes);
+
+    w.personality = computePersonality(w);
+    w.twin = computeTwin(w);
     return w;
   }
 
+  // Your movie personality: a few leanings from your stubs, each one between two sides. The strongest
+  // names you and the next strongest describes you, like "The After-Dark Loyalist".
+  const shortGenre = (g) => g === 'Science Fiction' ? 'Sci-Fi' : g;
+  function computePersonality(w){
+    if(w.count < 3) return null;
+    const traits = [];
+    const add = (n, hits, left, right) => {
+      if(n < 3) return; // too few stubs with this detail to say
+      const share = hits / n;
+      traits.push({ share, left, right, side: share >= 0.5 ? left : right, strength: Math.abs(share - 0.5) * 2 });
+    };
+    // New releases or catching up: seen within two weeks of release, or before it at an early screening
+    const gaps = w.movies.map(m => { const r = parseDate(m.releaseDate); return r ? dayNumber(parseDate(m.date)) - dayNumber(r) : null; }).filter(g => g !== null);
+    add(gaps.length, gaps.filter(g => g <= 14).length,
+      { label: 'New releases', adj: 'Opening-Week', noun: 'Premiere Chaser', line: 'You catch new movies in their first two weeks.' },
+      { label: 'Catching up', adj: 'Slow-Burn', noun: 'Catch-Up Artist', line: 'You let the opening crowds pass and see movies later in their run.' });
+    if(w.genres.length){
+      const withGenres = w.movies.filter(m => Array.isArray(m.genres) && m.genres.length).length;
+      const [genre, n] = w.genres[0];
+      add(withGenres, n,
+        { label: genre, adj: `${shortGenre(genre)}-Loving`, noun: `${shortGenre(genre)} Devotee`, line: `${genre} was in ${Math.round((n / withGenres) * 100)}% of your movies.` },
+        { label: 'Mixed genres', adj: 'Eclectic', noun: 'Genre Hopper', line: `You moved between ${w.genres.length} genres.` });
+    }
+    if(w.theaters.length){
+      const top = w.theaters[0];
+      add(w.theaters.reduce((s, t) => s + t.count, 0), top.count,
+        { label: 'One theater', adj: 'Hometown', noun: 'Loyalist', line: `${top.name} is your home base.` },
+        { label: 'Many theaters', adj: 'Roaming', noun: 'Theater Hopper', line: `You spread your visits across ${w.theaters.length} theaters.` });
+    }
+    add(w.hours.length, w.hours.filter(h => h < 17).length,
+      { label: 'Daytime', adj: 'Daylight', noun: 'Matinee Idol', line: 'Most of your shows started before 5 PM.' },
+      { label: 'Nighttime', adj: 'After-Dark', noun: 'Moonlighter', line: 'Most of your shows started at 5 PM or later.' });
+    // Back to back: another movie within two days (the movies are in date order)
+    const days = w.movies.map(m => dayNumber(parseDate(m.date)));
+    add(days.length, days.filter((d, i) => (i > 0 && d - days[i - 1] <= 2) || (i < days.length - 1 && days[i + 1] - d <= 2)).length,
+      { label: 'Back to back', adj: 'Marathon', noun: 'Binger', line: 'You like your movies in bunches, two days apart or less.' },
+      { label: 'Spread out', adj: 'Steady', noun: 'Creature of Habit', line: 'You spaced your movies out at an even pace.' });
+    if(traits.length < 2) return null;
+    const byStrength = traits.slice().sort((a, b) => b.strength - a.strength); // ties keep the order above
+    const [first, second] = byStrength;
+    return { name: `The ${second.side.adj} ${first.side.noun}`, blurb: `${first.side.line} ${second.side.line}`, traits: byStrength.slice(0, 4) };
+  }
+
+  // Your movie twin: the one movie most like your year as a whole, by genre, length, rating, showtime, day and theater
+  function computeTwin(w){
+    if(w.count < 3) return null;
+    const avg = (list) => list.length ? list.reduce((s, v) => s + v, 0) / list.length : 0;
+    const topGenres = w.genres.slice(0, 3).map(g => g[0]);
+    const avgRuntime = Math.round(avg(w.movies.map(m => Number(m.runtime)).filter(v => v > 0)));
+    const avgRating = avg(w.movies.map(m => Number(m.rating)).filter(v => v > 0));
+    const home = w.theaters.length ? w.theaters[0].key : '';
+    const movieNight = w.topWeekdays.length <= 2;
+    let best = null;
+    w.movies.forEach(m => {
+      const traits = [];
+      const genres = Array.isArray(m.genres) ? m.genres : [];
+      if(topGenres.length && genres.length){
+        const hit = genres.includes(topGenres[0]) ? topGenres[0] : genres.find(g => topGenres.includes(g));
+        traits.push({ score: hit === topGenres[0] ? 1 : hit ? 0.75 : 0, text: hit === topGenres[0] ? `${hit}, your top genre` : `${hit}, one of your top genres` });
+      }
+      const runtime = Number(m.runtime);
+      if(avgRuntime && runtime > 0) traits.push({ score: Math.max(0, 1 - Math.abs(runtime - avgRuntime) / 60), text: `${fmtHours(runtime)}, close to your ${fmtHours(avgRuntime)} average` });
+      const rating = Number(m.rating);
+      if(avgRating && rating > 0) traits.push({ score: Math.max(0, 1 - Math.abs(rating - avgRating) / 2), text: `Rated ${rating.toFixed(1)}, close to your ${avgRating.toFixed(1)} average` });
+      const hour = showtimeHour(m.time);
+      if(w.slot && hour !== null){
+        const slot = TIME_SLOTS.find(s => hour < s.until).name;
+        traits.push({ score: slot === w.slot ? 1 : 0, text: `${SLOT_SHOWS[slot]}, like most of yours` });
+      }
+      const day = parseDate(m.date).getDay();
+      if(movieNight) traits.push({ score: w.topWeekdays.includes(day) ? 1 : 0, text: `On a ${WEEKDAYS[day]}, your movie night` });
+      if(home && theaterKey(m.theater)) traits.push({ score: theaterKey(m.theater) === home ? 1 : 0, text: `At ${m.theater.trim()}, your home theater` });
+      if(traits.length < 3) return;
+      const match = traits.reduce((s, t) => s + t.score, 0) / traits.length;
+      if(!best || match > best.match) best = { movie: m, match, traits };
+    });
+    if(!best || best.match < 0.5) return null;
+    best.reasons = best.traits.filter(t => t.score >= 0.75).sort((a, b) => b.score - a.score).slice(0, 3).map(t => t.text);
+    return best;
+  }
+
+  // ===== Wrapped terrain: glowing contour lines traced over a landscape made from the slide's data =====
+  // Three colors per palette, from the low ground to the peaks. Each slide picks one.
+  const WR_PALETTES = {
+    ember: ['#FF2D55', '#FF7A1A', '#FFE04D'],
+    lime: ['#1E9BFF', '#2BF5A0', '#DFFF3A'],
+    pink: ['#7B3DFF', '#FF3DB4', '#FFA27A'],
+    aqua: ['#3D5BFF', '#3DE1FF', '#D2FFF4'],
+    violet: ['#4B2BFF', '#B44DFF', '#FF8BF0'],
+    gold: ['#FF4D1F', '#FFB020', '#FFF59A'],
+    holo: ['#3DE1FF', '#FF3DB4', '#DFFF3A']
+  };
+  const WR_RGB = Object.fromEntries(Object.entries(WR_PALETTES).map(([k, cols]) => [k, cols.map(c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)))]));
+  const WR_BG = '#07070A';
+  const WR_LEVEL_BASE = 0.06, WR_LEVEL_STEP = 0.07, WR_LEVELS = 20; // contour heights
+  const WR_OUT = [0, 0];
+  const wrSmooth = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const wrEase = (t) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  // The size unit for hills and globes: the width, or about half the height on a wide, short screen
+  const wrUnit = (W, H) => Math.min(W, H * 0.55);
+
+  // Gradient noise for the gentle ripples between the hills (the same pattern every time)
+  const WR_PERM = (() => {
+    const a = Array.from({ length: 256 }, (_, i) => i);
+    let s = 20261;
+    for(let i = 255; i > 0; i--){ s = (s * 16807) % 2147483647; const j = s % (i + 1); [a[i], a[j]] = [a[j], a[i]]; }
+    return Uint8Array.from(a.concat(a));
+  })();
+  const wrGrad = (h, dx, dy) => ((h & 1) ? -dx : dx) + ((h & 2) ? -dy : dy);
+  function wrNoise(x, y){
+    const X = Math.floor(x), Y = Math.floor(y), xf = x - X, yf = y - Y, xi = X & 255, yi = Y & 255, P = WR_PERM;
+    const u = xf * xf * xf * (xf * (xf * 6 - 15) + 10), v = yf * yf * yf * (yf * (yf * 6 - 15) + 10);
+    const n00 = wrGrad(P[P[xi] + yi], xf, yf), n10 = wrGrad(P[P[xi + 1] + yi], xf - 1, yf);
+    const n01 = wrGrad(P[P[xi] + yi + 1], xf, yf - 1), n11 = wrGrad(P[P[xi + 1] + yi + 1], xf - 1, yf - 1);
+    const a = n00 + (n10 - n00) * u, b = n01 + (n11 - n01) * u;
+    return a + (b - a) * v; // about -1 to 1
+  }
+
+  // A slide's scene in pixels: hills and a globe from the slide's data, plus any marked element on the slide
+  // (data-peak puts a hill under it, data-globe a globe around it). Sizes are in units of wrUnit.
+  function wrScene(spec, W, H, root){
+    const U = wrUnit(W, H);
+    const hill = (x, y, h, s) => ({ x, y, h, k: 1 / (2 * s * s), cut: 9 * s * s });
+    const hills = (spec.hills || []).map(b => hill(b.x * W, b.y * H, b.h, b.s * U));
+    let globe = spec.globe ? { x: spec.globe.x * W, y: spec.globe.y * H, h: spec.globe.h, r: spec.globe.r * U } : null;
+    if(root) root.querySelectorAll('[data-peak], [data-globe]').forEach(el => {
+      if(!el.offsetParent) return; // hidden on this screen size
+      const c = wrCenter(el, root);
+      if(el.dataset.globe) globe = { x: c.x, y: c.y, h: Number(el.dataset.globe), r: Number(el.dataset.r || 0.45) * U };
+      else hills.push(hill(c.x, c.y, Number(el.dataset.peak), Number(el.dataset.s || 0.2) * U));
+    });
+    const top = globe || hills.reduce((a, b) => (!a || b.h > a.h ? b : a), null);
+    return {
+      tilt: spec.tilt || 0,
+      colors: WR_RGB[spec.palette] || WR_RGB.ember,
+      hills,
+      globe: globe && { ...globe, k: 1 / (globe.r * globe.r) },
+      glow: top ? { x: top.x, y: top.y, r: globe ? globe.r * 1.5 : U * 0.75 } : { x: W / 2, y: H * 0.75, r: U * 0.8 }
+    };
+  }
+  // An element's center on the slide, from layout offsets, so rise-in animations don't move it
+  function wrCenter(el, root){
+    let x = el.offsetWidth / 2, y = el.offsetHeight / 2;
+    for(let n = el; n && n !== root; n = n.offsetParent){ x += n.offsetLeft; y += n.offsetTop; }
+    return { x, y };
+  }
+  function wrField(s, x, y){
+    let f = 0;
+    const hills = s.hills;
+    for(let n = 0; n < hills.length; n++){
+      const b = hills[n], dx = x - b.x, dy = y - b.y, d2 = dx * dx + dy * dy;
+      if(d2 < b.cut) f += b.h * Math.exp(-d2 * b.k);
+    }
+    const g = s.globe;
+    if(g){
+      const dx = x - g.x, dy = y - g.y, r = 1 - (dx * dx + dy * dy) * g.k;
+      if(r > 0) f += g.h * Math.sqrt(r); // a dome: the lines crowd together at its edge, like a globe
+    }
+    return f;
+  }
+  // The color at a height (0 is the low ground, 1 the peaks), part way from the last slide's palette
+  function wrColor(cols, hf, fromCols, e){
+    const at = (c) => { const p = hf * 2, i = Math.min(1, Math.floor(p)), f = p - i; return [0, 1, 2].map(k => c[i][k] + (c[i + 1][k] - c[i][k]) * f); };
+    let rgb = at(cols);
+    if(fromCols){ const o = at(fromCols); rgb = rgb.map((v, k) => o[k] + (v - o[k]) * e); }
+    return rgb.map(Math.round).join(',');
+  }
+  // How deep the tilted landscape reaches up the screen: the words above it keep about 380px
+  const wrGround = (H) => Math.min(Math.max(H - 380, 0.3 * H), 0.48 * H);
+  // Tilts the map back into a landscape you look across, hills standing up out of it. tilt 0 is flat.
+  function wrProjector(W, H, tilt){
+    if(tilt < 0.001) return null;
+    const G = wrGround(H), depth = 1.6 / W, sMin = 1 / (1 + H * depth), lift = 0.42 * G;
+    return (x, y, h, out) => {
+      const s = 1 / (1 + (H - y) * depth);
+      const tx = W / 2 + (x - W / 2) * s * 1.3;
+      const ty = H - (G * (1 - s)) / (1 - sMin) - h * lift * s;
+      out[0] = x + (tx - x) * tilt;
+      out[1] = y + (ty - y) * tilt;
+      return out;
+    };
+  }
+  // The spot on the ground under a point on screen (a tap above the land starts at its front edge)
+  function wrUnproject(W, H, X, Y){
+    const G = wrGround(H), depth = 1.6 / W, sMin = 1 / (1 + H * depth);
+    if(Y < H - G * 0.9) return [X, H * 0.95];
+    const s = Math.min(1, Math.max(sMin, 1 - ((H - Y) * (1 - sMin)) / G));
+    return [W / 2 + (X - W / 2) / (s * 1.3), H - (1 / s - 1) / depth];
+  }
+  function wrGrid(W, H, step){
+    const nx = Math.ceil(W / step) + 1, ny = Math.ceil(H / step) + 1;
+    return { W, H, step, nx, ny, F: new Float32Array(nx * ny), segs: Array.from({ length: WR_LEVELS }, () => []) };
+  }
+
+  // One frame: the height of the land at every grid point, then the contour lines through it (marching
+  // squares), drawn with a soft glow. Morphs from the last slide's scene while mix goes from 0 to 1.
+  function paintTerrain(g, T, from, to, mix, t, opts){
+    const { W, H, step, nx, ny, F, segs } = T;
+    const U = wrUnit(W, H), q = 1.7 / U, sc = U / 400;
+    const e = from ? wrEase(mix) : 1;
+    const tilt = from ? from.tilt + (to.tilt - from.tilt) * e : to.tilt;
+    const proj = wrProjector(W, H, tilt);
+    const warp = 11 * sc, ripples = opts.ripples || [];
+    for(let j = 0, p = 0; j < ny; j++){
+      const y = j * step, yq = y * q;
+      for(let i = 0; i < nx; i++, p++){
+        const x = i * step, xq = x * q;
+        // Wobble the hills a little, so their rings ripple instead of sitting as perfect circles
+        const wx = x + wrNoise(xq * 1.6 + t * 0.05, yq * 1.6) * warp;
+        const wy = y + wrNoise(xq * 1.6 + 7.31, yq * 1.6 - t * 0.04) * warp;
+        let f = wrField(to, wx, wy);
+        if(e < 1) f = f * e + wrField(from, wx, wy) * (1 - e);
+        let amb = wrNoise(xq - t * 0.03, yq + t * 0.022) * 0.15 + wrNoise(xq * 2.6 + t * 0.045, yq * 2.6 + 3.7) * 0.05;
+        // On a tilted landscape the far edge and the sides fade out instead of ending in a hard line
+        if(tilt) amb *= 1 - tilt + tilt * wrSmooth(0.1 * H, 0.55 * H, y) * wrSmooth(0, 0.25 * W, Math.min(x, W - x) + 0.25 * W * (y / H) ** 3);
+        f += amb;
+        for(let r = 0; r < ripples.length; r++){
+          const rp = ripples[r], age = t - rp.t;
+          if(age < 0 || age > 1.6) continue;
+          const dx = x - rp.x, dy = y - rp.y;
+          const d = Math.sqrt(dx * dx + dy * dy) - age * 0.95 * U;
+          if(d > -0.2 * U && d < 0.2 * U) f += 0.16 * Math.sin(d / (7 * sc)) * Math.exp(-(d * d) / (2 * (0.06 * U) ** 2)) * (1 - age / 1.6);
+        }
+        F[p] = f;
+      }
+    }
+
+    const base = WR_LEVEL_BASE + (opts.phase || 0);
+    for(let k = 0; k < WR_LEVELS; k++) segs[k].length = 0;
+    for(let j = 0; j < ny - 1; j++){
+      const y0 = j * step, y1 = y0 + step;
+      for(let i = 0; i < nx - 1; i++){
+        const p = j * nx + i;
+        const a = F[p], b = F[p + 1], c = F[p + nx + 1], d = F[p + nx];
+        const lo = Math.min(a, b, c, d), hi = Math.max(a, b, c, d);
+        const k0 = Math.max(0, Math.ceil((lo - base) / WR_LEVEL_STEP)), k1 = Math.min(WR_LEVELS - 1, Math.floor((hi - base) / WR_LEVEL_STEP));
+        if(k0 > k1) continue;
+        const x0 = i * step, x1 = x0 + step;
+        for(let k = k0; k <= k1; k++){
+          const v = base + k * WR_LEVEL_STEP;
+          const code = (a > v ? 8 : 0) | (b > v ? 4 : 0) | (c > v ? 2 : 0) | (d > v ? 1 : 0);
+          if(code === 0 || code === 15) continue;
+          // Where the level crosses each edge of the cell: top and bottom give x, left and right give y
+          const top = x0 + (step * (v - a)) / (b - a), right = y0 + (step * (v - b)) / (c - b);
+          const bottom = x0 + (step * (v - d)) / (c - d), left = y0 + (step * (v - a)) / (d - a);
+          const s = segs[k];
+          switch(code){
+            case 1: case 14: s.push(x0, left, bottom, y1); break;
+            case 2: case 13: s.push(bottom, y1, x1, right); break;
+            case 3: case 12: s.push(x0, left, x1, right); break;
+            case 4: case 11: s.push(top, y0, x1, right); break;
+            case 6: case 9: s.push(top, y0, bottom, y1); break;
+            case 7: case 8: s.push(top, y0, x0, left); break;
+            default: // two opposite corners above the level: the cell's middle decides which pair joins
+              if((code === 5) === ((a + b + c + d) / 4 > v)){ s.push(top, y0, x0, left); s.push(bottom, y1, x1, right); }
+              else { s.push(top, y0, x1, right); s.push(x0, left, bottom, y1); }
+          }
+        }
+      }
+    }
+
+    g.globalCompositeOperation = 'source-over';
+    if(opts.opaque){ g.fillStyle = WR_BG; g.fillRect(0, 0, W, H); }
+    else g.clearRect(0, 0, W, H); // the page's dark base shows through
+    // A soft glow of the palette's deepest color under the main shape
+    const glow = (s, alpha) => {
+      let { x, y } = s.glow;
+      const r = s.glow.r;
+      if(proj){ proj(x, y, 0, WR_OUT); x = WR_OUT[0]; y = WR_OUT[1]; }
+      const grd = g.createRadialGradient(x, y, 0, x, y, r);
+      const c = s.colors[0].join(',');
+      grd.addColorStop(0, `rgba(${c},${(0.3 * alpha).toFixed(3)})`);
+      grd.addColorStop(1, `rgba(${c},0)`);
+      g.fillStyle = grd;
+      g.fillRect(x - r, y - r, r * 2, r * 2);
+    };
+    if(e < 1) glow(from, 1 - e);
+    glow(to, e);
+    g.globalCompositeOperation = 'lighter'; // overlapping glows add up, like neon
+    g.lineCap = 'round';
+    for(let k = 0; k < WR_LEVELS; k++){
+      const s = segs[k];
+      if(!s.length) continue;
+      const v = base + k * WR_LEVEL_STEP;
+      const hf = Math.min(1, (v - WR_LEVEL_BASE) / 1.1);
+      const col = wrColor(to.colors, hf, e < 1 ? from.colors : null, e);
+      const alpha = (0.34 + 0.66 * hf) * wrSmooth(WR_LEVEL_BASE, WR_LEVEL_BASE + WR_LEVEL_STEP, v); // the lowest line fades in
+      g.beginPath();
+      for(let n = 0; n < s.length; n += 4){
+        if(proj){
+          proj(s[n], s[n + 1], v, WR_OUT); g.moveTo(WR_OUT[0], WR_OUT[1]);
+          proj(s[n + 2], s[n + 3], v, WR_OUT); g.lineTo(WR_OUT[0], WR_OUT[1]);
+        } else {
+          g.moveTo(s[n], s[n + 1]);
+          g.lineTo(s[n + 2], s[n + 3]);
+        }
+      }
+      if(!opts.lite){ // a wide, faint pass under each line makes it glow
+        g.lineWidth = 5 * sc;
+        g.strokeStyle = `rgba(${col},${(alpha * 0.18).toFixed(3)})`;
+        g.stroke();
+      }
+      g.lineWidth = (opts.lite ? 1.8 : 1.5) * sc;
+      g.strokeStyle = `rgba(${col},${alpha.toFixed(3)})`;
+      g.stroke();
+    }
+    g.globalCompositeOperation = 'source-over';
+    return proj;
+  }
+
+  // Film grain, made once: light and dark specks on a transparent tile
+  let wrGrainTile = null;
+  function wrGrain(){
+    if(wrGrainTile) return wrGrainTile;
+    const c = document.createElement('canvas');
+    c.width = c.height = 160;
+    const g = c.getContext('2d');
+    const img = g.createImageData(160, 160);
+    for(let i = 0; i < img.data.length; i += 4){
+      const light = Math.random() > 0.5;
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = light ? 255 : 0;
+      img.data[i + 3] = Math.random() * (light ? 26 : 40);
+    }
+    g.putImageData(img, 0, 0);
+    return (wrGrainTile = c);
+  }
+
+  // The live landscape behind the open story
+  const terrain = { canvas: null, g: null, shade: null, W: 0, H: 0, dpr: 1, maxDpr: 2, lite: false, cost: 0, frames: 0, grid: null, from: null, to: null, spec: null, root: null, mixStart: 0, start: 0, last: 0, raf: 0, still: false, pace: 6, ripples: [], anchors: [], anchorsPlaced: false, observer: null };
+  function terrainStart(pace){
+    const T = terrain;
+    T.still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    T.start = performance.now();
+    T.pace = pace;
+    T.from = T.to = null;
+    T.ripples = [];
+    T.W = T.H = 0;
+    T.cost = T.frames = 0;
+    terrainResize();
+    if(window.ResizeObserver){
+      if(!T.observer) T.observer = new ResizeObserver(terrainResize);
+      T.observer.observe(T.canvas.parentElement);
+    } else window.addEventListener('resize', terrainResize);
+    if(!T.still && !T.raf) T.raf = requestAnimationFrame(terrainLoop);
+  }
+  function terrainStop(){
+    const T = terrain;
+    cancelAnimationFrame(T.raf);
+    T.raf = 0;
+    if(T.observer) T.observer.disconnect();
+    window.removeEventListener('resize', terrainResize);
+    T.from = T.to = T.spec = T.root = null;
+    T.anchors = [];
+  }
+  function terrainResize(){
+    const T = terrain;
+    const box = T.canvas.parentElement.getBoundingClientRect();
+    const W = Math.round(box.width), H = Math.round(box.height);
+    if(!W || !H || (W === T.W && H === T.H)) return;
+    T.dpr = Math.min(window.devicePixelRatio || 1, T.maxDpr);
+    T.canvas.width = W * T.dpr;
+    T.canvas.height = H * T.dpr;
+    T.W = W;
+    T.H = H;
+    T.grid = wrGrid(W, H, 8);
+    if(T.spec){ T.to = wrScene(T.spec, W, H, T.root); T.from = null; T.anchorsPlaced = false; }
+    terrainDraw(performance.now());
+  }
+  // A new slide: its landscape grows out of the last one
+  function terrainShow(spec, root){
+    const T = terrain;
+    const next = wrScene(spec, T.W, T.H, root);
+    T.from = T.to && !T.still ? T.to : null;
+    T.to = next;
+    T.mixStart = performance.now();
+    T.spec = spec;
+    T.root = root;
+    T.anchors = [...root.querySelectorAll('.wr-anchor')].map(el => ({ el, x: Number(el.dataset.x), y: Number(el.dataset.y), h: Number(el.dataset.h) || 0, w: Number(el.dataset.w) || 0 }));
+    T.anchorsPlaced = false;
+    if(T.still) terrainDraw(performance.now());
+  }
+  function terrainLoop(now){
+    terrain.raf = requestAnimationFrame(terrainLoop);
+    if(now - terrain.last < 30) return; // about 30 frames a second is plenty for slow ripples
+    terrain.last = now;
+    terrainDraw(now);
+  }
+  function terrainDraw(now){
+    const T = terrain;
+    if(!T.to || !T.W) return;
+    const t = T.still ? 0 : (now - T.start) / 1000;
+    const mix = T.from ? Math.min(1, (now - T.mixStart) / 950) : 1;
+    T.ripples = T.ripples.filter(r => t - r.t < 1.6);
+    T.g.setTransform(T.dpr, 0, 0, T.dpr, 0, 0);
+    const phase = T.still ? 0 : WR_LEVEL_STEP * (1 - ((t / T.pace) % 1)); // falling levels: rings flow outward
+    const began = performance.now();
+    const proj = paintTerrain(T.g, T.grid, T.from, T.to, mix, t, { phase, ripples: T.ripples, lite: T.lite });
+    // A phone that can't keep up drops the glow pass, then draws at a lower resolution. The first frames
+    // are skipped (the browser is still warming up), then 30 frames are averaged.
+    if(!T.still){
+      T.frames += 1;
+      if(T.frames > 15) T.cost += performance.now() - began;
+      if(T.frames === 45){
+        if(T.cost / 30 > 14){
+          if(!T.lite) T.lite = true;
+          else if(T.maxDpr > 1){ T.maxDpr = 1; T.W = 0; terrainResize(); }
+        }
+        T.frames = T.cost = 0;
+      }
+    }
+    if(mix < 1 || !T.anchorsPlaced){
+      wrPlaceAnchors(proj, T.from ? wrEase(mix) : 1);
+      T.anchorsPlaced = mix >= 1;
+    }
+    if(mix >= 1) T.from = null;
+  }
+  // Labels that sit on the landscape (x and y are fractions of the slide, h the height of the land there)
+  function wrPlaceAnchors(proj, grow){
+    const T = terrain;
+    T.anchors.forEach(a => {
+      let x = a.x * T.W, y = a.y * T.H;
+      if(proj){ proj(x, y, a.h * grow, WR_OUT); x = WR_OUT[0]; y = WR_OUT[1]; }
+      a.el.style.left = `${x.toFixed(1)}px`;
+      a.el.style.top = `${y.toFixed(1)}px`;
+      if(a.w){
+        const half = (a.w * T.W) / 2;
+        const width = proj ? proj(a.x * T.W + half, a.y * T.H, 0, [0, 0])[0] - proj(a.x * T.W - half, a.y * T.H, 0, [0, 0])[0] : half * 2;
+        a.el.style.width = `${width.toFixed(1)}px`;
+      }
+    });
+  }
+  // A tap sends a ripple through the land from under the finger
+  function terrainRipple(e){
+    const T = terrain;
+    if(T.still || !T.W || !T.to) return;
+    const box = T.canvas.getBoundingClientRect();
+    let x = e.clientX - box.left, y = e.clientY - box.top;
+    if(T.to.tilt){
+      const [gx, gy] = wrUnproject(T.W, T.H, x, y);
+      x += (gx - x) * T.to.tilt;
+      y += (gy - y) * T.to.tilt;
+    }
+    T.ripples.push({ x, y, t: (performance.now() - T.start) / 1000 });
+    if(T.ripples.length > 4) T.ripples.shift();
+  }
+
+  // ===== Wrapped: the slides =====
   // A number that counts up when its slide appears; screen readers get the final value only.
   // Money shows whole dollars here, so the big number fits on one line; the exact amount is in the text.
   const fmtWhole = (v, money) => `${money ? '$' : ''}${Math.round(v).toLocaleString('en-US')}`;
@@ -1888,53 +2376,86 @@
     const text = fmtWhole(value, format === 'money');
     return `<span class="wr-num${text.length >= 6 ? ' long' : ''}" aria-hidden="true" data-count="${value}" data-format="${format}">${text}</span><span class="visually-hidden">${text}</span>`;
   };
-  // A small bar chart: the biggest bars in the slide's accent color, the rest muted, labels underneath
-  function wrBars(values, labels){
-    const max = Math.max(...values, 1);
-    return `<div class="wr-bars" aria-hidden="true">${values.map((v, i) => `
-      <div class="wr-bar-col${v === max ? ' top' : ''}">
-        <span class="wr-bar-val">${v === max ? v : ''}</span>
-        <span class="wr-bar" style="height:${v ? Math.max((v / max) * 100, 6) : 3}%"></span>
-        <span class="wr-bar-lbl">${labels[i]}</span>
-      </div>`).join('')}</div>`;
-  }
   const joinNames = (names) => names.length > 1 ? `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}` : names[0];
+  // A label pinned to the landscape: x and y are fractions of the slide, h the height of the hill under it
+  const wrTag = (x, y, h, cls, html, extra = '') => `<span class="wr-anchor ${cls}" data-x="${x.toFixed(4)}" data-y="${y.toFixed(4)}" data-h="${h.toFixed(3)}"${extra}>${html}</span>`;
+  // A row of peaks along the front of the landscape, one per value, like a mountain-range chart
+  function wrRange(values, labels){
+    const max = Math.max(...values, 1), n = values.length;
+    const hills = [], tags = [];
+    values.forEach((v, i) => {
+      const x = 0.1 + (0.8 * i) / (n - 1);
+      const h = v ? 0.16 + (v / max) * 0.98 : 0;
+      if(v) hills.push({ x, y: 0.9, h, s: n > 8 ? 0.028 : 0.042 });
+      tags.push(wrTag(x, 0.9, 0, `wr-tag below${v === max ? ' on' : ''}`, labels[i]));
+      if(v === max) tags.push(wrTag(x, 0.9, h + 0.05, 'wr-tag above on', String(v)));
+    });
+    return { hills, tags: tags.join('') };
+  }
+  const initials = (name) => name.split(/\s+/).filter(Boolean).map(p => p[0]).slice(0, 2).join('').toUpperCase();
+  const wrPosterImg = (path) => `<img src="${TMDB_IMG_LG}${escapeHtml(path)}" alt="" loading="eager">`;
 
-  // Each slide is { theme, html }; a slide only appears when the year's data has something to say
+  // Each slide is { palette, layout, scene, html, anchors }; a slide only appears when the year's data has something to say
   function wrappedSlides(w, years){
     const slides = [];
     const e = escapeHtml;
+    const thisYear = w.year === new Date().getFullYear();
 
-    slides.push({ theme: 'red', html: `
-      <div class="wr-kicker">AMC Savings Wrapped</div>
-      <div class="wr-big wr-year">${w.year}</div>
-      <div class="wr-title">Your year at the movies</div>
-      <div class="wr-text">${plural(w.count, 'movie')}, one story. Tap the right side to go on, the left side to go back.</div>
-      ${years.length > 1 ? `<div class="wr-years" role="group" aria-label="Pick a year">${years.map(y =>
-        `<button type="button" class="wr-chip${y === w.year ? ' on' : ''}" data-wrapped-year="${y}" aria-pressed="${y === w.year}">${y}</button>`).join('')}</div>` : ''}` });
+    slides.push({ palette: 'ember', layout: 'intro', scene: { scrim: 0 }, html: `
+      <div class="wr-kicker">AMC Savings</div>
+      <div class="wr-hero" data-globe="1.15" data-r="0.47"><span class="wr-hero-year">${w.year}</span><span class="wr-hero-word">Wrapped</span></div>
+      <div class="wr-foot">
+        <div class="wr-title">Your year at the movies</div>
+        <div class="wr-text">${plural(w.count, 'movie')}, one story. Tap the right side to go on, the left side to go back.</div>
+        ${years.length > 1 ? `<div class="wr-years" role="group" aria-label="Pick a year">${years.map(y =>
+          `<button type="button" class="wr-chip${y === w.year ? ' on' : ''}" data-wrapped-year="${y}" aria-pressed="${y === w.year}">${y}</button>`).join('')}</div>` : ''}
+      </div>` });
 
+    // The first movie of the year, like an opening track
+    if(w.count >= 2){
+      const m = w.first;
+      const when = [fmtDay(m.date), m.time ? fmtTime(m.time) : ''].filter(Boolean).join(' at ');
+      slides.push({ palette: 'aqua', layout: 'center', scene: { scrim: 0 }, html: `
+        <div class="wr-kicker">Your opening night</div>
+        <div class="wr-poster" data-peak="1.05" data-s="0.3">${m.posterPath ? wrPosterImg(m.posterPath) : `<span class="wr-poster-blank" aria-hidden="true">${e(initials(m.title || 'U'))}</span>`}</div>
+        <div class="wr-label">The first movie you saw in ${w.year}</div>
+        <div class="wr-title wr-title-lg">${e(m.title || 'Untitled')}</div>
+        <div class="wr-text">${e(when)}${m.theater ? ` · ${e(m.theater)}` : ''}</div>
+        <div class="wr-text wr-small">${thisYear ? 'Most recent' : 'Last movie'}: ${e(w.last.title || 'Untitled')}, ${fmtDay(w.last.date)}</div>` });
+    }
+
+    // A hill for every week with a movie, left to right through the year
+    const maxWeek = Math.max(...w.weeks.map(k => k.count));
+    const weekHills = w.weeks.map(({ week, count }) => {
+      const i = Math.min(52, Math.max(0, week - w.firstWeek));
+      return { x: 0.08 + (0.84 * i) / 52, y: 0.76 + 0.018 * ((i * 37) % 11), h: 0.22 + (0.55 * count) / maxWeek, s: 0.045 };
+    });
     const missing = w.count - w.withRuntime;
     const hours = w.minutes
       ? `That's ${fmtHours(w.minutes)} in a theater seat${w.minutes >= 1440 ? `, or ${(w.minutes / 1440).toFixed(1)} whole days` : ''}.${missing ? ` (${plural(missing, 'movie')} had no runtime to add.)` : ''}`
       : '';
-    slides.push({ theme: 'dark', html: `
+    slides.push({ palette: 'lime', scene: { tilt: 1, hills: weekHills, scrim: 0.25 }, html: `
       <div class="wr-kicker">This year you saw</div>
       <div class="wr-big">${wrNum(w.count, 'int')}</div>
       <div class="wr-title">${w.count === 1 ? 'movie' : 'movies'} in theaters</div>
       ${hours ? `<div class="wr-text">${hours}</div>` : ''}
-      ${w.posters.length ? `<div class="wr-posters" aria-hidden="true">${w.posters.slice(-8).map(p => `<img src="${TMDB_IMG}${p}" alt="" loading="lazy">`).join('')}</div>` : ''}` });
+      <div class="wr-note">Each hill below is a week you went. The busier the week, the higher it rises.</div>` });
 
     const perTicket = `Your average ticket was worth ${fmtMoney(w.ticketValue / w.count)}.${w.fees > 0 ? ` You also skipped ${fmtMoney(w.fees)} in convenience fees.` : ''}`;
+    const ahead = !w.bills || w.net >= 0;
+    const lead = w.bills ? Math.min(1, Math.max(0, w.net / Math.max(w.subCost, 1))) : 0.6;
+    const moneyScene = { tilt: 1, scrim: 0.25, hills: ahead
+      ? [{ x: 0.64, y: 0.88, h: 0.55 + 0.65 * lead, s: 0.13 }, { x: 0.27, y: 0.94, h: 0.3 + 0.3 * lead, s: 0.08 }]
+      : [{ x: 0.5, y: 0.9, h: 0.32, s: 0.1 }] };
     if(w.bills){
-      const ahead = w.net >= 0;
-      slides.push({ theme: ahead ? 'gold' : 'dark', html: `
+      slides.push({ palette: ahead ? 'gold' : 'violet', scene: moneyScene, html: `
         <div class="wr-kicker">${ahead ? 'Your A-List paid off' : 'Your A-List this year'}</div>
         <div class="wr-big">${wrNum(Math.abs(w.net), 'money')}</div>
         <div class="wr-title">${ahead ? 'saved this year' : 'short of breaking even'}</div>
         <div class="wr-text">${fmtMoney(w.ticketValue)} worth of tickets for ${fmtMoney(w.subCost)} in membership (${plural(w.bills, 'monthly bill')}).${ahead ? '' : ' A few more movies and you come out ahead.'}</div>
         <div class="wr-text">${perTicket}</div>` });
     } else {
-      slides.push({ theme: 'gold', html: `
+      slides.push({ palette: 'gold', scene: moneyScene, html: `
         <div class="wr-kicker">Your tickets were worth</div>
         <div class="wr-big">${wrNum(w.ticketValue, 'money')}</div>
         <div class="wr-text">${perTicket}</div>
@@ -1942,16 +2463,21 @@
     }
 
     const topMonths = w.topMonths.map(i => MONTH_NAMES[i]);
-    slides.push({ theme: 'cream', html: `
+    const months = wrRange(w.months, MONTH_LABELS.map(l => l[0]));
+    slides.push({ palette: 'pink', scene: { tilt: 1, hills: months.hills, scrim: 0.25 }, anchors: months.tags, html: `
       <div class="wr-kicker">Your biggest month</div>
       <div class="wr-title wr-title-xl">${topMonths.length > 2 ? `${topMonths.length} months tied` : joinNames(topMonths)}</div>
       <div class="wr-text">${plural(w.topMonthCount, 'movie')}${topMonths.length > 1 ? ' each' : ''}.</div>
-      ${wrBars(w.months, MONTH_LABELS.map(l => l[0]))}` });
+      <div class="wr-note">Your year as a mountain range, one peak per month.</div>` });
 
     if(w.streak >= 2 || w.bestDay.count >= 2){
       const feature = w.bestDay.count === 2 ? 'A double feature!' : w.bestDay.count === 3 ? 'A triple feature!' : 'A true marathon!';
       const bestDayText = `${plural(w.bestDay.count, 'movie')} on ${fmtDay(w.bestDay.date)}. ${feature}`;
-      slides.push({ theme: 'dark', html: w.streak >= 2 ? `
+      const n = Math.min(w.streak, 18);
+      const ridge = w.streak >= 2
+        ? Array.from({ length: n }, (_, i) => { const p = i / (n - 1); return { x: 0.12 + 0.76 * p, y: 0.95 - 0.16 * p + 0.03 * Math.sin(i * 1.9), h: 0.55 + 0.25 * Math.sin(i * 0.8 + 1), s: 0.05 }; })
+        : [{ x: 0.5, y: 0.88, h: Math.min(1.25, 0.4 * w.bestDay.count), s: 0.09 }];
+      slides.push({ palette: 'aqua', scene: { tilt: 1, hills: ridge, scrim: 0.25 }, html: w.streak >= 2 ? `
         <div class="wr-kicker">Your longest streak</div>
         <div class="wr-big">${wrNum(w.streak, 'int')}</div>
         <div class="wr-title">weeks in a row with a movie</div>
@@ -1963,42 +2489,54 @@
         <div class="wr-text">${fmtDay(w.bestDay.date)}. ${feature}</div>` });
     }
 
-    if(w.theaters.length){
-      const top = w.theaters[0];
-      const detail = w.theaters.length === 1 && top.count === w.count
-        ? (w.count === 1 ? 'Your one movie this year.' : `All ${w.count} of your movies.`)
-        : `${top.count} of your ${plural(w.count, 'movie')}, across ${plural(w.theaters.length, 'theater')} this year.`;
-      const most = top.count;
-      slides.push({ theme: 'red', html: `
-        <div class="wr-kicker">Your home theater</div>
-        <div class="wr-title wr-title-lg">${e(top.name)}</div>
-        <div class="wr-text">${detail}</div>
-        ${w.theaters.length > 1 ? `<ol class="wr-rank">${w.theaters.slice(0, 3).map(t => `
-          <li><span class="wr-rank-name">${e(t.name)}</span>
-            <span class="wr-rank-line"><span class="wr-rank-bar" style="width:${(t.count / most) * 100}%"></span><span class="wr-rank-count">${t.count}</span></span></li>`).join('')}</ol>` : ''}` });
-    }
+    const topDays = w.topWeekdays.map(i => `${WEEKDAYS[i]}s`);
+    const mondayFirst = [1, 2, 3, 4, 5, 6, 0];
+    const weekRange = wrRange(mondayFirst.map(i => w.weekdays[i]), mondayFirst.map(i => WEEKDAYS[i][0]));
+    slides.push({ palette: 'lime', scene: { tilt: 1, hills: weekRange.hills, scrim: 0.25 }, anchors: weekRange.tags, html: `
+      <div class="wr-kicker">Your movie night</div>
+      <div class="wr-title wr-title-xl">${topDays.length > 2 ? 'Any day of the week' : joinNames(topDays)}</div>
+      <div class="wr-text">${topDays.length > 2 ? `No favorite: ${topDays.length} days tied with ${plural(w.topWeekdayCount, 'movie')} each.` : `${plural(w.topWeekdayCount, 'movie')}${topDays.length > 1 ? ' each' : ''}.`}</div>` });
 
+    // The showtime type: a globe rising like the sun (or moon) at your favorite time of day, left to right
     if(w.persona){
-      slides.push({ theme: 'gold', html: `
-        <div class="wr-kicker">Your moviegoer type</div>
+      const sunX = 0.15 + 0.7 * Math.min(1, Math.max(0, (w.topHour - 9) / 16));
+      slides.push({ palette: w.persona.palette, scene: { globe: { x: sunX, y: 1.02, r: 0.62, h: 1.1 }, scrim: 0.5 }, html: `
+        <div class="wr-kicker">Your showtime</div>
         <div class="wr-title wr-title-xl">${w.persona.name}</div>
         <div class="wr-text">${w.persona.blurb}</div>
         <div class="wr-text">${Math.round(w.persona.share * 100)}% of your showtimes were ${w.persona.range}, and your most common start was the ${fmtHour(w.topHour)} hour.</div>` });
     }
 
-    const topDays = w.topWeekdays.map(i => `${WEEKDAYS[i]}s`);
-    const mondayFirst = [1, 2, 3, 4, 5, 6, 0];
-    slides.push({ theme: 'cream', html: `
-      <div class="wr-kicker">Your movie night</div>
-      <div class="wr-title wr-title-xl">${topDays.length > 2 ? 'Any day of the week' : joinNames(topDays)}</div>
-      <div class="wr-text">${topDays.length > 2 ? `No favorite: ${topDays.length} days tied with ${plural(w.topWeekdayCount, 'movie')} each.` : `${plural(w.topWeekdayCount, 'movie')}${topDays.length > 1 ? ' each' : ''}.`}</div>
-      ${wrBars(mondayFirst.map(i => w.weekdays[i]), mondayFirst.map(i => WEEKDAYS[i][0]))}` });
+    // Your movie place: a landscape with a peak for each theater and a pin on the one you visit most
+    if(w.theaters.length){
+      const top = w.theaters[0];
+      const detail = w.theaters.length === 1 && top.count === w.count
+        ? (w.count === 1 ? 'Your one movie this year.' : `All ${w.count} of your movies.`)
+        : `${top.count} of your ${plural(w.count, 'movie')}, across ${plural(w.theaters.length, 'theater')} this year.`;
+      const spots = [[0.5, 0.87], [0.2, 0.95], [0.8, 0.93], [0.33, 0.74]];
+      const peaks = w.theaters.slice(0, 4).map((t, i) => ({ x: spots[i][0], y: spots[i][1], h: i ? 0.3 + (0.7 * t.count) / top.count : 1.1, s: i ? 0.07 : 0.1 }));
+      slides.push({ palette: 'ember', scene: { tilt: 1, hills: peaks, scrim: 0.25 }, anchors: wrTag(0.5, 0.87, 1.12, 'wr-pin', `<b>${plural(top.count, 'visit')}</b><i></i>`), html: `
+        <div class="wr-kicker">Your movie place</div>
+        <div class="wr-title wr-title-lg">${e(top.name)}</div>
+        <div class="wr-text">${detail}</div>
+        ${w.theaters.length > 1 ? `<ol class="wr-rank">${w.theaters.slice(0, 3).map(t => `
+          <li><span class="wr-rank-name">${e(t.name)}</span>
+            <span class="wr-rank-line"><span class="wr-rank-bar" style="width:${(t.count / top.count) * 100}%"></span><span class="wr-rank-count">${t.count}</span></span></li>`).join('')}</ol>` : ''}` });
+    }
 
+    // Your seat: the seats you sat in as hills, looking across the theater toward the screen
     if(w.seated){
       const where = w.avgRow <= 5 ? 'Front-row fan: you like the screen up close.'
         : w.avgRow >= 13 ? 'Back-row viewer: you like to take in the whole screen.'
         : 'Middle of the theater: right in the sweet spot.';
-      slides.push({ theme: 'dark', html: w.topSeatCount >= 2 ? `
+      const rowsUsed = w.seats.map(s => s.row), nums = w.seats.map(s => s.number);
+      const rMin = Math.min(...rowsUsed), rMax = Math.max(...rowsUsed), nMin = Math.min(...nums), nMax = Math.max(...nums);
+      const spot = (s) => ({ x: 0.5 + (0.8 * (s.number - (nMin + nMax) / 2)) / Math.max(nMax - nMin, 8), y: 0.84 + (0.2 * (s.row - (rMin + rMax) / 2)) / Math.max(rMax - rMin, 6) });
+      const seatHills = w.seats.slice(0, 40).map(s => ({ ...spot(s), h: 0.2 + (0.5 * s.count) / w.seats[0].count, s: 0.035 }));
+      const mine = spot(w.seats[0]);
+      const anchors = wrTag(0.5, 0.5, 0, 'wr-screen', '<span>Screen</span>', ' data-w="0.8"')
+        + wrTag(mine.x, mine.y, seatHills[0].h + 0.05, 'wr-tag above on', e(w.topSeat));
+      slides.push({ palette: 'aqua', scene: { tilt: 1, hills: seatHills, scrim: 0.25 }, anchors, html: w.topSeatCount >= 2 ? `
         <div class="wr-kicker">Your seat</div>
         <div class="wr-big">${e(w.topSeat)}</div>
         <div class="wr-title">${plural(w.topSeatCount, 'time')} this year</div>
@@ -2009,53 +2547,110 @@
         <div class="wr-text">${where}</div>` });
     }
 
+    // Your genre map: an island for each of your top genres
     if(w.genres.length){
       const [name, n] = w.genres[0];
       const next = w.genres.slice(1, 3).map(g => e(g[0]));
-      slides.push({ theme: 'red', html: `
+      const spots = [[0.3, 0.68], [0.72, 0.75], [0.45, 0.88], [0.84, 0.91], [0.15, 0.86]];
+      const top5 = w.genres.slice(0, 5);
+      const islands = top5.map(([, count], i) => ({ x: spots[i][0], y: spots[i][1], h: 0.35 + (0.75 * count) / n, s: 0.05 + 0.06 * Math.sqrt(count / n) }));
+      const tags = top5.map(([g, count], i) => wrTag(spots[i][0], spots[i][1], 0, `wr-tag island${i ? '' : ' on'}`, `${e(g)} <em>${count}</em>`)).join('');
+      slides.push({ palette: 'lime', scene: { hills: islands, scrim: 0.5 }, anchors: tags, html: `
         <div class="wr-kicker">Your top genre</div>
         <div class="wr-title wr-title-xl">${e(name)}</div>
-        <div class="wr-text">${n} of your ${plural(w.count, 'movie')}.${next.length ? ` Then came ${next.join(' and ')}.` : ''}</div>` });
+        <div class="wr-text">${n} of your ${plural(w.count, 'movie')}.${next.length ? ` Then came ${next.join(' and ')}.` : ''}</div>
+        <div class="wr-note">Your genre map: the more movies, the bigger the island.</div>` });
     }
 
+    // Director cards, like trading cards: your top three directors
+    if(w.directors.length >= 2 || (w.directors.length && w.directors[0].count >= 2)){
+      const cards = w.directors.slice(0, 3);
+      const top = cards[0];
+      const stat = (label, value) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
+      const card = (d, i) => `
+        <div class="wr-card r${i + 1}">
+          <div class="wr-card-art">${d.poster ? wrPosterImg(d.poster) : `<span aria-hidden="true">${e(initials(d.name))}</span>`}<b class="wr-card-rank">#${i + 1}</b>${d.rating ? `<b class="wr-card-rating" aria-label="Rated ${d.rating.toFixed(1)}">★ ${d.rating.toFixed(1)}</b>` : ''}</div>
+          <div class="wr-card-name">${e(d.name)}</div>
+          <dl class="wr-card-stats">${stat(d.count === 1 ? 'Movie' : 'Movies', d.count)}${d.minutes ? stat('Time', fmtHours(d.minutes)) : ''}</dl>
+        </div>`;
+      slides.push({ palette: 'pink', scene: { scrim: 0.5 }, html: `
+        <div class="wr-kicker">Your director cards</div>
+        <div class="wr-title wr-title-lg">${top.count >= 2 ? e(top.name) : 'Your top directors'}</div>
+        <div class="wr-text">${top.count >= 2
+          ? `led your year with ${plural(top.count, 'movie')}${top.minutes ? `, ${fmtHours(top.minutes)} in all` : ''}.`
+          : `A different director almost every time. Here are the ${cards.length === 2 ? 'two' : 'three'} you spent the most time with.`}</div>
+        <div class="wr-cards n${cards.length}" data-peak="0.75" data-s="0.42">${cards.map(card).join('')}</div>` });
+    }
+
+    // Your longest sit: the tallest peak, next to your next two longest
     if(w.longest){
       const m = w.longest;
-      slides.push({ theme: 'cream', html: `
+      const peaks = w.runtimes.slice(0, 3).map((r, i) => ({ x: [0.5, 0.26, 0.75][i], y: [0.88, 0.95, 0.93][i], h: (1.1 * r) / w.runtimes[0], s: 0.085 }));
+      slides.push({ palette: 'gold', scene: { tilt: 1, hills: peaks, scrim: 0.25 }, html: `
         <div class="wr-kicker">Your longest sit</div>
         <div class="wr-title wr-title-lg">${e(m.title || 'Untitled')}</div>
         <div class="wr-big wr-big-sm">${fmtHours(Number(m.runtime))}</div>
         <div class="wr-text">On ${fmtDay(m.date)}${m.theater ? ` at ${e(m.theater)}` : ''}.</div>` });
     }
 
-    if(w.count >= 2){
-      const thisYear = w.year === new Date().getFullYear();
-      const pair = (label, m) => `<div class="wr-pair"><div class="wr-kicker">${label}</div>
-        <div class="wr-pair-title">${e(m.title || 'Untitled')}</div><div class="wr-text">${fmtDay(m.date)}${m.theater ? ` · ${e(m.theater)}` : ''}</div></div>`;
-      slides.push({ theme: 'dark', html: `
-        <div class="wr-kicker">Bookends</div>
-        <div class="wr-title">How your year began and ${thisYear ? 'where it stands' : 'ended'}</div>
-        ${pair('First movie', w.first)}
-        ${pair(thisYear ? 'Most recent' : 'Last movie', w.last)}` });
+    // Your movie twin: you and the movie most like your year, rings running into each other
+    if(w.twin){
+      const m = w.twin.movie, pct = Math.round(w.twin.match * 100);
+      slides.push({ palette: 'violet', layout: 'center', scene: { scrim: 0 }, html: `
+        <div class="wr-kicker">Your movie twin</div>
+        <div class="wr-twin" aria-hidden="true">
+          <span class="wr-twin-you" data-peak="0.85" data-s="0.17">You</span>
+          <span class="wr-twin-pct">${pct}%</span>
+          <span class="wr-twin-movie" data-peak="0.85" data-s="0.17">${m.posterPath ? wrPosterImg(m.posterPath) : `<span>${e(initials(m.title || 'U'))}</span>`}</span>
+        </div>
+        <div class="wr-title wr-title-lg">${e(m.title || 'Untitled')}</div>
+        <div class="wr-text">A ${pct}% match. Of your ${plural(w.count, 'movie')}, this one is the most like your year.</div>
+        ${w.twin.reasons.length ? `<ul class="wr-traits">${w.twin.reasons.map(r => `<li>${e(r)}</li>`).join('')}</ul>` : ''}` });
+    }
+
+    // Your movie personality: the type, and a meter for each leaning behind it
+    if(w.personality){
+      const p = w.personality;
+      const meters = p.traits.map(t => {
+        const leftOn = t.share >= 0.5, pos = (1 - t.share) * 100, pct = Math.round((leftOn ? t.share : 1 - t.share) * 100);
+        return `<div class="wr-meter">
+          <div class="wr-meter-ends"><span${leftOn ? ' class="on"' : ''}>${e(t.left.label)}${leftOn ? ` ${pct}%` : ''}</span><span${leftOn ? '' : ' class="on"'}>${e(t.right.label)}${leftOn ? '' : ` ${pct}%`}</span></div>
+          <div class="wr-meter-track" aria-hidden="true"><span class="wr-meter-fill" style="left:${Math.min(pos, 50).toFixed(1)}%;width:${Math.abs(pos - 50).toFixed(1)}%"></span><span class="wr-meter-dot" style="left:${pos.toFixed(1)}%"></span></div>
+        </div>`;
+      }).join('');
+      const spots = [[0.2, 0.9], [0.44, 0.8], [0.66, 0.92], [0.86, 0.82]];
+      const hills = p.traits.map((t, i) => ({ x: spots[i][0], y: spots[i][1], h: 0.4 + 0.8 * t.strength, s: 0.07 }));
+      slides.push({ palette: 'holo', scene: { hills, scrim: 0.55 }, html: `
+        <div class="wr-kicker">Your movie personality</div>
+        <div class="wr-title wr-title-xl">${e(p.name)}</div>
+        <div class="wr-text">${e(p.blurb)}</div>
+        <div class="wr-meters">${meters}</div>` });
     }
 
     // The summary card, also drawn as a picture for Save image
     const rows = [['Movies', String(w.count)]];
     if(w.minutes) rows.push(['Hours watched', String(Math.round(w.minutes / 60))]);
     rows.push(w.bills ? [w.net >= 0 ? 'Saved' : 'Short of even', fmtMoney(Math.abs(w.net))] : ['Ticket value', fmtMoney(w.ticketValue)]);
-    if(w.theaters.length) rows.push(['Home theater', w.theaters[0].name]);
-    if(w.persona) rows.push(['Moviegoer type', w.persona.name.replace(/^The /, '')]);
     if(w.genres.length) rows.push(['Top genre', w.genres[0][0]]);
+    if(w.theaters.length) rows.push(['Home theater', w.theaters[0].name]);
     rows.push(['Biggest month', topMonths.length > 2 ? 'A tie' : topMonths[0]]);
     if(w.seated && w.topSeatCount >= 2) rows.push(['Your seat', w.topSeat]);
     w.summaryRows = rows.slice(0, WRAPPED_MAX_ROWS);
-    slides.push({ theme: 'red', summary: true, html: `
-      <div class="wr-kicker">AMC Savings Wrapped ${w.year}</div>
-      <div class="wr-title wr-title-lg">My year at the movies</div>
-      <dl class="wr-summary">${w.summaryRows.map(([label, value]) => `<div><dt>${label}</dt><dd>${e(value)}</dd></div>`).join('')}</dl>
-      <div class="wr-actions">
-        <button type="button" class="wr-action" data-wrapped-action="save">Save image</button>
-        <button type="button" class="wr-action ghost" data-wrapped-action="replay">Watch again</button>
-        <button type="button" class="wr-action ghost" data-wrapped-action="close">Done</button>
+    w.type = w.personality ? ['Movie personality', w.personality.name] : w.persona ? ['Showtime', w.persona.name] : null;
+    slides.push({ palette: 'ember', summary: true, scene: { scrim: 0 }, html: `
+      <div class="wr-sumhead">
+        <div class="wr-kicker">AMC Savings</div>
+        <div class="wr-hero sm" data-globe="1.1" data-r="0.36"><span class="wr-hero-year">${w.year}</span><span class="wr-hero-word">Wrapped</span></div>
+        <div class="wr-label">My year at the movies</div>
+      </div>
+      <div class="wr-sumbody">
+        ${w.type ? `<div class="wr-type"><span>${w.type[0]}</span><strong>${e(w.type[1])}</strong></div>` : ''}
+        <dl class="wr-summary">${w.summaryRows.map(([label, value]) => `<div><dt>${label}</dt><dd>${e(value)}</dd></div>`).join('')}</dl>
+        <div class="wr-actions">
+          <button type="button" class="wr-action" data-wrapped-action="save">Save image</button>
+          <button type="button" class="wr-action ghost" data-wrapped-action="replay">Watch again</button>
+          <button type="button" class="wr-action ghost" data-wrapped-action="close">Done</button>
+        </div>
       </div>` });
     return slides;
   }
@@ -2074,6 +2669,8 @@
     // The two tap halves are real buttons, under the slide text, so taps anywhere on a slide move the story
     el.innerHTML = `
       <div class="wr-story">
+        <canvas class="wr-terrain" aria-hidden="true"></canvas>
+        <div class="wr-shade" aria-hidden="true"></div>
         <div class="wr-progress" aria-hidden="true"></div>
         <button type="button" class="wr-zone wr-prev" data-wrapped-action="prev" aria-label="Previous slide"></button>
         <button type="button" class="wr-zone wr-next" data-wrapped-action="next" aria-label="Next slide"></button>
@@ -2081,6 +2678,12 @@
         <button type="button" class="wr-close" data-wrapped-action="close" aria-label="Close Wrapped">&times;</button>
       </div>`;
     document.body.appendChild(el);
+    const story = el.querySelector('.wr-story');
+    terrain.canvas = el.querySelector('.wr-terrain');
+    terrain.g = terrain.canvas.getContext('2d');
+    terrain.shade = el.querySelector('.wr-shade');
+    story.style.setProperty('--wr-grain', `url("${wrGrain().toDataURL()}")`);
+    story.addEventListener('pointerdown', terrainRipple);
     el.addEventListener('click', (e) => {
       if(e.target === el){ closeWrapped(); return; } // the dark backdrop around the story on a computer
       const year = e.target.closest('[data-wrapped-year]');
@@ -2117,10 +2720,13 @@
     const el = wrappedDialog();
     const w = computeWrapped(year);
     wrapped = { w, years, slides: wrappedSlides(w, years), index: 0, image: null };
+    // The rings ripple outward once every 3 to 9 seconds: faster the more often you went
+    const pace = Math.min(9, Math.max(3, 9 - 3 * w.perWeek));
     if(el.hidden){
       el.hidden = false;
       document.documentElement.classList.add('wrapped-open');
-    }
+      terrainStart(pace);
+    } else terrain.pace = pace;
     showWrappedSlide(0);
     el.querySelector('.wr-next').focus({ preventScroll: true });
   }
@@ -2129,6 +2735,7 @@
     if(!el || el.hidden) return;
     el.hidden = true;
     document.documentElement.classList.remove('wrapped-open');
+    terrainStop();
     wrapped = null;
     if($('wrappedBtn')) $('wrappedBtn').focus({ preventScroll: true });
   }
@@ -2139,15 +2746,24 @@
     const el = $('wrapped');
     const slide = wrapped.slides[i];
     const last = i === wrapped.slides.length - 1;
-    el.querySelector('.wr-story').dataset.theme = slide.theme;
+    const story = el.querySelector('.wr-story');
+    story.dataset.palette = slide.palette;
+    WR_PALETTES[slide.palette].forEach((c, k) => story.style.setProperty(`--wr-c${k + 1}`, c));
     el.querySelector('.wr-progress').innerHTML = wrapped.slides.map((s, k) => `<span${k <= i ? ' class="done"' : ''}></span>`).join('');
     el.querySelector('.wr-prev').setAttribute('aria-disabled', i === 0 ? 'true' : 'false');
     el.querySelector('.wr-next').setAttribute('aria-disabled', last ? 'true' : 'false');
     el.querySelector('.wr-next').setAttribute('aria-label', last ? 'Last slide' : `Next slide, ${i + 2} of ${wrapped.slides.length}`);
     const box = el.querySelector('.wr-slide');
-    box.innerHTML = `<div class="wr-content">${slide.html}</div>`;
+    box.className = `wr-slide ${slide.layout || 'top'}`;
+    box.innerHTML = `<div class="wr-content">${slide.html}</div>${slide.anchors ? `<div class="wr-anchors" aria-hidden="true">${slide.anchors}</div>` : ''}`;
+    terrainShow({ ...slide.scene, palette: slide.palette }, box);
+    terrain.shade.style.opacity = slide.scene.scrim ?? 0.5; // shade at the top, behind the words
     countUp(box);
-    if(slide.summary && !wrapped.image) wrapped.image = wrappedImage(wrapped.w); // ready before Save is tapped
+    // Draw the summary picture once the slide has settled, so it's ready before Save is tapped
+    if(slide.summary && !wrapped.image){
+      const open = wrapped;
+      setTimeout(() => { if(wrapped === open && !open.image) open.image = wrappedImage(open.w); }, 1100);
+    }
   }
 
   function countUp(root){
@@ -2167,54 +2783,100 @@
     });
   }
 
-  // The summary as a 1080x1920 picture, the size of a phone story
+  // The summary as a 1080x1920 picture, the size of a phone story: the year inside a contour globe
   async function wrappedImage(w){
-    try { await Promise.all(['240px "Archivo Black"', '500 36px "IBM Plex Mono"', '600 52px "Public Sans"'].map(f => document.fonts.load(f))); }
+    try { await Promise.all(['250px "Archivo Black"', '500 34px "IBM Plex Mono"', '600 46px "Public Sans"'].map(f => document.fonts.load(f))); }
     catch(e){ /* the picture falls back to system fonts */ }
+    const W = 1080, H = 1920;
     const c = document.createElement('canvas');
-    c.width = 1080;
-    c.height = 1920;
+    c.width = W;
+    c.height = H;
     const g = c.getContext('2d');
-    const spaced = (on) => { if('letterSpacing' in g) g.letterSpacing = on ? '6px' : '0px'; };
+    const scene = wrScene({ palette: 'ember', globe: { x: 0.5, y: 0.3, r: 0.43, h: 1.15 } }, W, H, null);
+    paintTerrain(g, wrGrid(W, H, 12), null, scene, 1, 0, { phase: 0, opaque: true });
+    const vignette = g.createRadialGradient(540, 960, 430, 540, 960, 1240);
+    vignette.addColorStop(0, 'rgba(0,0,0,0)');
+    vignette.addColorStop(1, 'rgba(0,0,0,0.55)');
+    g.fillStyle = vignette;
+    g.fillRect(0, 0, W, H);
+    const [, c2, c3] = WR_PALETTES.ember;
+    const spaced = (px) => { if('letterSpacing' in g) g.letterSpacing = `${px}px`; };
     // Shrinks the font, then trims with an ellipsis, until the text fits
     const fit = (text, maxWidth, size, family) => {
       let s = size;
-      do { g.font = `${s}px ${family}`; s -= 4; } while(g.measureText(text).width > maxWidth && s >= 44);
+      do { g.font = `${s}px ${family}`; s -= 4; } while(g.measureText(text).width > maxWidth && s >= 40);
       let t = text;
       while(g.measureText(t).width > maxWidth && t.length > 2) t = t.slice(0, -2) + '…';
       return t;
     };
-    g.fillStyle = '#14151A';
-    g.fillRect(0, 0, 1080, 1920);
-    g.fillStyle = '#E4002B';
-    g.fillRect(0, 0, 1080, 640);
-    g.fillStyle = 'rgba(255,255,255,0.55)';
-    for(let x = 60; x <= 1020; x += 48){ g.beginPath(); g.arc(x, 64, 7, 0, Math.PI * 2); g.fill(); }
+    // A long value gets two lines before it's trimmed
+    const fitLines = (text, maxWidth, size, family) => {
+      g.font = `${size - 16}px ${family}`;
+      const words = text.split(' ');
+      if(g.measureText(text).width <= maxWidth || words.length < 2) return [fit(text, maxWidth, size, family)];
+      let best = 1;
+      for(let i = 1; i < words.length; i++){
+        const a = g.measureText(words.slice(0, i).join(' ')).width, b = g.measureText(words.slice(i).join(' ')).width;
+        const bestA = g.measureText(words.slice(0, best).join(' ')).width, bestB = g.measureText(words.slice(best).join(' ')).width;
+        if(Math.max(a, b) < Math.max(bestA, bestB)) best = i;
+      }
+      const first = words.slice(0, best).join(' '), second = words.slice(best).join(' ');
+      let s = size - 8;
+      do { g.font = `${s}px ${family}`; s -= 2; } while(Math.max(g.measureText(first).width, g.measureText(second).width) > maxWidth && s >= 36);
+      return [first, second].map(t => { let out = t; while(g.measureText(out).width > maxWidth && out.length > 2) out = out.slice(0, -2) + '…'; return out; });
+    };
+    const gradient = (x0, x1) => { const grd = g.createLinearGradient(x0, 0, x1, 0); grd.addColorStop(0, c2); grd.addColorStop(1, c3); return grd; };
+    // A dark pool behind the year, so the lines ring it and the words still read
+    const pool = g.createRadialGradient(540, 650, 0, 540, 650, 430);
+    pool.addColorStop(0, 'rgba(7,7,10,0.85)');
+    pool.addColorStop(1, 'rgba(7,7,10,0)');
+    g.fillStyle = pool;
+    g.fillRect(0, 0, W, H);
     g.textAlign = 'center';
-    g.fillStyle = '#FFFFFF';
-    g.font = '500 36px "IBM Plex Mono", monospace';
-    spaced(true);
-    g.fillText('AMC SAVINGS WRAPPED', 540, 180);
-    spaced(false);
-    g.font = '240px "Archivo Black", sans-serif';
-    g.fillText(String(w.year), 540, 440);
-    g.font = '600 52px "Public Sans", sans-serif';
-    g.fillText('My year at the movies', 540, 550);
+    g.fillStyle = '#F7F4EE';
+    g.font = '500 34px "IBM Plex Mono", monospace';
+    spaced(8);
+    g.fillText('AMC SAVINGS', 540, 110);
+    spaced(-6);
+    g.font = '250px "Archivo Black", sans-serif';
+    g.fillText(String(w.year), 540, 650);
+    spaced(2);
+    g.font = '116px "Archivo Black", sans-serif';
+    g.fillText('WRAPPED', 540, 780);
+    spaced(0);
+    g.fillStyle = 'rgba(247,244,238,0.85)';
+    g.font = '600 46px "Public Sans", sans-serif';
+    g.fillText('My year at the movies', 540, 1090);
+    let y = 1185;
+    if(w.type){
+      g.fillStyle = 'rgba(247,244,238,0.62)';
+      g.font = '500 30px "IBM Plex Mono", monospace';
+      spaced(5);
+      g.fillText(w.type[0].toUpperCase(), 540, y);
+      spaced(0);
+      const name = fit(w.type[1], 920, 80, '"Archivo Black", sans-serif');
+      const width = g.measureText(name).width;
+      g.fillStyle = gradient(540 - width / 2, 540 + width / 2);
+      g.fillText(name, 540, y + 94);
+      y += 190;
+    }
     g.textAlign = 'left';
     w.summaryRows.forEach(([label, value], i) => {
-      const y = 770 + i * 150;
-      g.fillStyle = '#9A9AA5';
-      g.font = '500 32px "IBM Plex Mono", monospace';
-      spaced(true);
-      g.fillText(label.toUpperCase(), 96, y);
-      spaced(false);
-      g.fillStyle = i === 0 ? '#FF4D61' : '#F2EFEA';
-      g.fillText(fit(value, 888, 76, '"Archivo Black", sans-serif'), 96, y + 84);
+      const x = i % 2 ? 576 : 96, top = y + Math.floor(i / 2) * 162;
+      g.fillStyle = 'rgba(247,244,238,0.62)';
+      g.font = '500 28px "IBM Plex Mono", monospace';
+      spaced(4);
+      g.fillText(label.toUpperCase(), x, top);
+      spaced(0);
+      g.fillStyle = i ? '#F7F4EE' : gradient(x, x + 300);
+      fitLines(value, 410, 60, '"Archivo Black", sans-serif').forEach((line, n) => g.fillText(line, x, top + 68 + n * 52));
     });
     g.textAlign = 'center';
-    g.fillStyle = '#9A9AA5';
-    g.font = '500 30px "IBM Plex Mono", monospace';
-    g.fillText('Made with AMC Savings', 540, 1860);
+    g.fillStyle = 'rgba(247,244,238,0.5)';
+    g.font = '500 28px "IBM Plex Mono", monospace';
+    g.fillText('Made with AMC Savings', 540, 1880);
+    g.fillStyle = g.createPattern(wrGrain(), 'repeat');
+    g.fillRect(0, 0, W, H);
     const blob = await new Promise(res => c.toBlob(res, 'image/png'));
     return blob ? new File([blob], `amc-savings-wrapped-${w.year}.png`, { type: 'image/png' }) : null;
   }
