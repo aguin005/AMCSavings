@@ -2,7 +2,7 @@
   // The page and this script are cached separately, so right after an update a browser can pair
   // an old cached page with this script. Reload once to get the matching page rather than run
   // against markup this script doesn't know. Keep BUILD equal to data-build in index.html.
-  const BUILD = '12';
+  const BUILD = '13';
   try {
     if(document.documentElement.getAttribute('data-build') !== BUILD){
       // A reload has just re-checked the page with the server, so another one can't help
@@ -1913,7 +1913,8 @@
         count: list.length,
         minutes: list.reduce((s, m) => s + (Number(m.runtime) || 0), 0),
         rating: rated.length ? rated.reduce((s, m) => s + Number(m.rating), 0) / rated.length : 0,
-        poster: (list.slice().reverse().find(m => m.posterPath) || {}).posterPath || ''
+        poster: (list.slice().reverse().find(m => m.posterPath) || {}).posterPath || '',
+        movies: list // in the order you saw them
       };
     }).sort((a, b) => b.count - a.count || b.minutes - a.minutes);
 
@@ -2080,6 +2081,11 @@
       const dx = x - g.x, dy = y - g.y, r = 1 - (dx * dx + dy * dy) * g.k;
       if(r > 0) f += g.h * Math.sqrt(r); // a dome: the lines crowd together at its edge, like a globe
     }
+    const cn = s.cone;
+    if(cn){
+      const dx = x - cn.x, dy = y - cn.y, d = Math.sqrt(dx * dx + dy * dy);
+      if(d < cn.r) f += cn.h * (1 - d / cn.r); // a cone: evenly spaced rings
+    }
     return f;
   }
   // The color at a height (0 is the low ground, 1 the peaks), part way from the last slide's palette
@@ -2120,7 +2126,7 @@
   // squares), drawn with a soft glow. Morphs from the last slide's scene while mix goes from 0 to 1.
   function paintTerrain(g, T, from, to, mix, t, opts){
     const { W, H, step, nx, ny, F, segs } = T;
-    const U = wrUnit(W, H), q = 1.7 / U, sc = U / 400;
+    const U = opts.unit || wrUnit(W, H), q = 1.7 / U, sc = U / 400;
     const e = from ? wrEase(mix) : 1;
     const tilt = from ? from.tilt + (to.tilt - from.tilt) * e : to.tilt;
     const proj = wrProjector(W, H, tilt);
@@ -2562,24 +2568,29 @@
         <div class="wr-note">Your genre map: the more movies, the bigger the island.</div>` });
     }
 
-    // Director cards, like trading cards: your top three directors
-    if(w.directors.length >= 2 || (w.directors.length && w.directors[0].count >= 2)){
-      const cards = w.directors.slice(0, 3);
-      const top = cards[0];
-      const stat = (label, value) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
-      const card = (d, i) => `
-        <div class="wr-card r${i + 1}">
-          <div class="wr-card-art">${d.poster ? wrPosterImg(d.poster) : `<span aria-hidden="true">${e(initials(d.name))}</span>`}<b class="wr-card-rank">#${i + 1}</b>${d.rating ? `<b class="wr-card-rating" aria-label="Rated ${d.rating.toFixed(1)}">★ ${d.rating.toFixed(1)}</b>` : ''}</div>
-          <div class="wr-card-name">${e(d.name)}</div>
-          <dl class="wr-card-stats">${stat(d.count === 1 ? 'Movie' : 'Movies', d.count)}${d.minutes ? stat('Time', fmtHours(d.minutes)) : ''}</dl>
+    // Your top director, dealt out as trading cards: one card for each of their movies you saw
+    const director = w.directors[0];
+    if(director && director.count >= 2){
+      const MAX_CARDS = 6;
+      const dealt = director.count > MAX_CARDS ? director.movies.slice(0, MAX_CARDS - 1) : director.movies;
+      const rest = director.count - dealt.length;
+      const day = (iso) => { const d = parseDate(iso); return d ? d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : ''; };
+      const card = (m, i) => {
+        const rating = Number(m.rating) > 0 ? Number(m.rating).toFixed(1) : '';
+        return `
+        <div class="wr-card" style="--i:${i}">
+          <div class="wr-card-art">${m.posterPath ? wrPosterImg(m.posterPath) : `<span aria-hidden="true">${e(initials(m.title || '?'))}</span>`}${rating ? `<b class="wr-card-rating" aria-label="Rated ${rating}">★ ${rating}</b>` : ''}</div>
+          <div class="wr-card-name">${e(m.title || 'Untitled')}</div>
+          <div class="wr-card-line"><span>${day(m.date)}</span>${m.runtime ? `<b>${fmtHours(Number(m.runtime))}</b>` : ''}</div>
         </div>`;
+      };
+      const more = rest ? `
+        <div class="wr-card wr-card-more" style="--i:${dealt.length}"><strong>+${rest}</strong> <small>more</small></div>` : '';
       slides.push({ palette: 'pink', scene: { scrim: 0.5 }, html: `
-        <div class="wr-kicker">Your director cards</div>
-        <div class="wr-title wr-title-lg">${top.count >= 2 ? e(top.name) : 'Your top directors'}</div>
-        <div class="wr-text">${top.count >= 2
-          ? `led your year with ${plural(top.count, 'movie')}${top.minutes ? `, ${fmtHours(top.minutes)} in all` : ''}.`
-          : `A different director almost every time. Here are the ${cards.length === 2 ? 'two' : 'three'} you spent the most time with.`}</div>
-        <div class="wr-cards n${cards.length}" data-peak="0.75" data-s="0.42">${cards.map(card).join('')}</div>` });
+        <div class="wr-kicker">Your top director</div>
+        <div class="wr-title wr-title-lg">${e(director.name)}</div>
+        <div class="wr-text">You saw ${plural(director.count, 'movie')} by them${director.minutes ? `, ${fmtHours(director.minutes)} in all` : ''}. ${rest ? `Here are the first ${dealt.length}, in the order you saw them.` : 'Here they are, in the order you saw them.'}</div>
+        <div class="wr-cards${dealt.length + (rest ? 1 : 0) === 2 ? ' c2' : ''}" data-peak="0.75" data-s="0.42">${dealt.map(card).join('')}${more}</div>` });
     }
 
     // Your longest sit: the tallest peak, next to your next two longest
@@ -2737,6 +2748,7 @@
     document.documentElement.classList.remove('wrapped-open');
     terrainStop();
     wrapped = null;
+    btnLandRun();
     if($('wrappedBtn')) $('wrappedBtn').focus({ preventScroll: true });
   }
 
@@ -2915,6 +2927,61 @@
     if(!years.length) return;
     btn.dataset.year = years[0];
     $('wrappedBtnYear').textContent = years[0];
+    btnLandInit(btn);
+    btnLandRun();
+  }
+
+  // The button's landscape: a contour globe from the Wrapped story, its rings slowly flowing outward.
+  // It only moves while the button is on screen and Wrapped is closed, and holds still with Reduce Motion.
+  const btnLand = { btn: null, canvas: null, g: null, W: 0, H: 0, dpr: 1, grid: null, scene: null, raf: 0, last: 0, start: performance.now(), visible: true, still: false };
+  function btnLandInit(btn){
+    const L = btnLand;
+    if(L.btn) return;
+    const canvas = btn.querySelector('.wrapped-btn-land');
+    if(!canvas || !canvas.getContext) return; // an older cached page without the canvas
+    L.btn = btn;
+    L.canvas = canvas;
+    L.g = canvas.getContext('2d');
+    L.still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    btn.style.setProperty('--wr-grain', `url("${wrGrain().toDataURL()}")`);
+    if(window.IntersectionObserver) new IntersectionObserver((entries) => { L.visible = entries[entries.length - 1].isIntersecting; btnLandRun(); }).observe(btn);
+    if(window.ResizeObserver) new ResizeObserver(() => btnLandDraw(performance.now())).observe(btn);
+    document.addEventListener('visibilitychange', btnLandRun);
+  }
+  function btnLandDraw(now){
+    const L = btnLand;
+    if(!L.canvas) return;
+    const W = Math.round(L.canvas.clientWidth), H = Math.round(L.canvas.clientHeight);
+    if(!W || !H) return; // hidden
+    if(W !== L.W || H !== L.H){
+      L.dpr = Math.min(window.devicePixelRatio || 1, 2);
+      L.canvas.width = W * L.dpr;
+      L.canvas.height = H * L.dpr;
+      L.W = W;
+      L.H = H;
+      L.grid = wrGrid(W, H, 4);
+      const x = W - 70, y = H * 0.52;
+      L.scene = { tilt: 0, colors: WR_RGB.ember, hills: [], globe: null, cone: { x, y, h: 1.2, r: 170 }, glow: { x, y, r: 100 } };
+    }
+    const t = L.still ? 0 : (now - L.start) / 1000;
+    L.g.setTransform(L.dpr, 0, 0, L.dpr, 0, 0);
+    paintTerrain(L.g, L.grid, null, L.scene, 1, t, { phase: L.still ? 0 : WR_LEVEL_STEP * (1 - ((t / 6) % 1)), unit: 340 });
+  }
+  const btnLandMoving = () => !btnLand.still && btnLand.visible && !document.hidden && !btnLand.btn.hidden && !document.documentElement.classList.contains('wrapped-open');
+  function btnLandRun(){
+    const L = btnLand;
+    if(!L.btn) return;
+    if(L.still || !L.W) btnLandDraw(performance.now()); // one still frame
+    if(!L.raf && btnLandMoving()) L.raf = requestAnimationFrame(btnLandLoop);
+  }
+  function btnLandLoop(now){
+    const L = btnLand;
+    L.raf = 0;
+    if(!btnLandMoving()) return; // btnLandRun starts it again
+    L.raf = requestAnimationFrame(btnLandLoop);
+    if(now - L.last < 50) return; // 20 frames a second is plenty for a slow ripple
+    L.last = now;
+    btnLandDraw(now);
   }
   if($('wrappedBtn')) $('wrappedBtn').addEventListener('click', () => openWrapped(Number($('wrappedBtn').dataset.year)));
 

@@ -58,7 +58,7 @@ Search any title to fill in its poster, director, runtime, genres and rating. Pi
 ### Your year, Wrapped
 A full-screen story of your year at the movies, like Spotify Wrapped. Each slide is a glowing contour map shaped by your data: your weeks rise as hills, your months as a mountain range, your home theater as the tallest peak and your genres as islands. Tap anywhere and the lines ripple out from your finger.
 
-It covers how many movies you saw, what A-List saved you, your opening night (the first movie of your year), your biggest month and longest streak, your showtime, home theater and seat, your top genre, trading cards for your top directors, your movie twin (the movie most like your year) and your movie personality, such as The Steady Moonlighter or The Hometown Premiere Chaser. It ends with a summary card you can save as a picture and share to your stories.
+It covers how many movies you saw, what A-List saved you, your opening night (the first movie of your year), your biggest month and longest streak, your showtime, home theater and seat, your top genre, your top director with a trading card for each of their movies you saw, your movie twin (the movie most like your year) and your movie personality, such as The Steady Moonlighter or The Hometown Premiere Chaser. It ends with a summary card you can save as a picture and share to your stories.
 
 ### Savings by Month
 See which months you came out ahead and which ones your membership cost more than your tickets. Tap a month for its tickets, its membership bill, your running total for the year, and the movies you saw.
