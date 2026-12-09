@@ -1379,8 +1379,38 @@
 
   /* Tabs: on a phone the page is split into Home, Savings, Stats and Stubs, switched from a bar at the bottom
      (app.js marks the panels outside the open tab with .tab-off). Wider screens show every panel at once. */
-  :root{--tabbar-bg:rgba(255,255,255,0.84);}
-  :root[data-theme="dark"]{--tabbar-bg:rgba(30,32,40,0.84);}
+  /* The bar is liquid glass: a capsule floating over the page, clear enough to see the page through, with a
+     bright rim where it catches the light. The open tab sits in a droplet that you can drag to another tab. */
+  :root{
+    --tabbar-h:64px;
+    --tabbar-gap:calc(max(env(safe-area-inset-bottom), 20px) - 12px); /* just above the home indicator */
+    --glass-top:rgba(255,255,255,0.38);
+    --glass-bottom:rgba(255,255,255,0.16);
+    --glass-sheen:rgba(255,255,255,0.5);
+    --glass-rim:rgba(255,255,255,0.95);
+    --glass-rim-soft:rgba(255,255,255,0.4);
+    --glass-edge:rgba(20,20,30,0.09);
+    --glass-shadow:0 12px 32px -8px rgba(20,20,30,0.28), 0 2px 8px rgba(20,20,30,0.08);
+    --lens-fill:rgba(20,20,30,0.07);
+    --lens-lift-top:rgba(255,255,255,0.55);
+    --lens-lift-bottom:rgba(255,255,255,0.14);
+    --lens-lift-rim:rgba(255,255,255,1);
+    --lens-lift-shadow:0 10px 24px -4px rgba(20,20,30,0.25), 0 0 0 0.5px rgba(20,20,30,0.08);
+  }
+  :root[data-theme="dark"]{
+    --glass-top:rgba(58,60,74,0.5);
+    --glass-bottom:rgba(30,32,42,0.42);
+    --glass-sheen:rgba(255,255,255,0.12);
+    --glass-rim:rgba(255,255,255,0.42);
+    --glass-rim-soft:rgba(255,255,255,0.1);
+    --glass-edge:rgba(0,0,0,0.55);
+    --glass-shadow:0 12px 32px -8px rgba(0,0,0,0.7), 0 2px 8px rgba(0,0,0,0.35);
+    --lens-fill:rgba(255,255,255,0.12);
+    --lens-lift-top:rgba(255,255,255,0.24);
+    --lens-lift-bottom:rgba(255,255,255,0.06);
+    --lens-lift-rim:rgba(255,255,255,0.6);
+    --lens-lift-shadow:0 10px 24px -4px rgba(0,0,0,0.6), 0 0 0 0.5px rgba(0,0,0,0.4);
+  }
   .tabbar, .tab-head{display:none;}
   @media (max-width: 800px){
     .tab-off{display:none !important;}
@@ -1390,7 +1420,7 @@
     .wrap .panel + .panel{margin-top:0;}
     #savingsPanel{order:1;}
     #subPanel{order:2;}
-    body{padding-bottom:calc(84px + env(safe-area-inset-bottom));}
+    body{padding-bottom:calc(var(--tabbar-gap) + var(--tabbar-h) + 20px);}
     body[data-active-tab]:not([data-active-tab="home"]) .tab-head{display:block;}
     .tab-head{padding:16px 16px 0;}
     .tab-head-eyebrow{font-family:'IBM Plex Mono', monospace; font-size:11px; letter-spacing:0.14em; text-transform:uppercase; color:var(--red);}
@@ -1398,36 +1428,99 @@
     .tabbar{
       display:flex;
       position:fixed;
-      left:0; right:0; bottom:0;
+      left:calc(14px + env(safe-area-inset-left));
+      right:calc(14px + env(safe-area-inset-right));
+      bottom:var(--tabbar-gap);
       z-index:90;
-      padding:6px calc(8px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left));
-      background:var(--tabbar-bg);
-      -webkit-backdrop-filter:saturate(1.8) blur(20px);
-      backdrop-filter:saturate(1.8) blur(20px);
-      border-top:1px solid var(--line);
+      isolation:isolate;
+      height:var(--tabbar-h);
+      max-width:520px;
+      margin:0 auto;
+      padding:4px;
+      border-radius:999px;
+      background:
+        radial-gradient(90% 120% at 50% -40%, var(--glass-sheen), transparent 70%),
+        linear-gradient(180deg, var(--glass-top), var(--glass-bottom));
+      -webkit-backdrop-filter:blur(12px) saturate(1.9) brightness(1.04);
+      backdrop-filter:blur(12px) saturate(1.9) brightness(1.04);
+      box-shadow:
+        inset 0 1px 0.5px var(--glass-rim),
+        inset 0 -1px 1px var(--glass-rim-soft),
+        inset 0 0 16px var(--glass-rim-soft),
+        0 0 0 0.5px var(--glass-edge),
+        var(--glass-shadow);
+      touch-action:none; /* a drag along the bar moves the droplet, not the page */
+      -webkit-user-select:none;
+      user-select:none;
+      -webkit-touch-callout:none;
     }
+    .tabbar::before{ /* the rim, brightest where the light hits: top left and bottom right */
+      content:"";
+      position:absolute;
+      inset:0;
+      padding:1px;
+      border-radius:inherit;
+      background:linear-gradient(115deg, var(--glass-rim), transparent 32%, transparent 68%, var(--glass-rim-soft));
+      -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      -webkit-mask-composite:xor;
+      mask:linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+      pointer-events:none;
+    }
+    .tab-lens{ /* the droplet behind the open tab (app.js places it) */
+      position:absolute;
+      top:4px;
+      bottom:4px;
+      left:0;
+      z-index:-1;
+      width:calc((100% - 8px) / 4);
+      border-radius:999px;
+      background:var(--lens-fill);
+      transform:translateX(4px);
+      transition:transform 0.55s cubic-bezier(0.25, 1.45, 0.45, 1), width 0.3s ease, scale 0.45s cubic-bezier(0.25, 1.6, 0.45, 1), background 0.25s ease, box-shadow 0.25s ease;
+      pointer-events:none;
+    }
+    .tabbar.no-anim .tab-lens{transition:none;}
+    /* Touch the bar and the droplet lifts out of it as clear glass, a little bigger than the bar, and follows
+       your finger; let go and it settles into the tab under it */
+    .tabbar.lifted .tab-lens{
+      scale:1.16 1.24;
+      background:linear-gradient(180deg, var(--lens-lift-top), var(--lens-lift-bottom));
+      box-shadow:
+        inset 0 1px 1px var(--lens-lift-rim),
+        inset 0 -1px 1.5px var(--glass-rim-soft),
+        inset 0 0 12px var(--glass-rim-soft),
+        var(--lens-lift-shadow);
+    }
+    .tabbar.dragging .tab-lens{transition:width 0.3s ease, scale 0.45s cubic-bezier(0.25, 1.6, 0.45, 1), background 0.25s ease, box-shadow 0.25s ease;}
     .tab-btn{
+      position:relative;
       flex:1;
       display:flex;
       flex-direction:column;
       align-items:center;
-      gap:3px;
-      min-height:50px;
-      padding:5px 0 3px;
+      justify-content:center;
+      gap:2px;
+      min-width:0;
+      padding:0;
       background:none;
-      border-radius:10px;
+      border-radius:999px;
       color:var(--ink-dim);
-      font-size:11px;
+      font-size:10.5px;
       font-weight:600;
       -webkit-tap-highlight-color:transparent;
+      transition:color 0.2s ease;
     }
-    .tab-btn svg{width:25px; height:25px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round;}
+    .tab-btn svg{width:25px; height:25px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; transition:scale 0.35s cubic-bezier(0.25, 1.6, 0.45, 1);}
     .tab-btn[aria-current="page"]{color:var(--red);}
     .tab-btn[aria-current="page"] svg{stroke-width:2.2;}
     :root[data-theme="dark"] .tab-btn[aria-current="page"]{color:var(--red-dark);}
+    .tab-btn.under-lens{color:var(--red);} /* the droplet magnifies what it passes over */
+    :root[data-theme="dark"] .tab-btn.under-lens{color:var(--red-dark);}
+    .tab-btn.under-lens svg{scale:1.14;}
+    .tab-btn:focus-visible{outline:2px solid var(--red); outline-offset:-2px;}
     /* Toasts, lists and pop-up panels stay above the bar */
-    .undo-toast{bottom:calc(76px + env(safe-area-inset-bottom));}
-    .time-panel, .bar-detail{scroll-margin-bottom:calc(84px + env(safe-area-inset-bottom));}
+    .undo-toast{bottom:calc(var(--tabbar-gap) + var(--tabbar-h) + 10px);}
+    .time-panel, .bar-detail{scroll-margin-bottom:calc(var(--tabbar-gap) + var(--tabbar-h) + 12px);}
     /* The Home tab ends just under the form, so the showtime and fee panels open upward, over the fields above */
     .time-panel{top:auto; bottom:calc(100% + 4px); scroll-margin-top:12px;}
     /* The Stubs tab is already titled Ticket Stubs */
@@ -1435,6 +1528,18 @@
   }
   @media (max-width: 560px){
     .tab-head{padding:18px 68px 0 16px;} /* beside the menu button */
+  }
+  /* Where the page can't be seen through glass, or motion should be calm */
+  @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+    :root{--glass-top:rgba(255,255,255,0.96); --glass-bottom:rgba(246,246,248,0.96);}
+    :root[data-theme="dark"]{--glass-top:rgba(44,46,56,0.97); --glass-bottom:rgba(32,34,42,0.97);}
+  }
+  @media (prefers-reduced-transparency: reduce){
+    :root{--glass-top:#FFFFFF; --glass-bottom:#F6F6F8;}
+    :root[data-theme="dark"]{--glass-top:#2C2E38; --glass-bottom:#20222A;}
+  }
+  @media (prefers-reduced-motion: reduce){
+    .tab-lens, .tabbar.dragging .tab-lens, .tab-btn svg{transition-duration:0.01s;}
   }
 
   /* The ticket tear: a ticket over the page (app.js moves it). Both halves print the same face, each clipped

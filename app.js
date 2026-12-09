@@ -2,7 +2,7 @@
   // The page and this script are cached separately, so right after an update a browser can pair
   // an old cached page with this script. Reload once to get the matching page rather than run
   // against markup this script doesn't know. Keep BUILD equal to data-build in index.html.
-  const BUILD = '16';
+  const BUILD = '17';
   try {
     if(document.documentElement.getAttribute('data-build') !== BUILD){
       // A reload has just re-checked the page with the server, so another one can't help
@@ -1085,12 +1085,91 @@
     });
     if($('tabTitle')) $('tabTitle').textContent = TAB_TITLES[id];
     try { sessionStorage.setItem(SS_TAB, id); } catch(e){ /* the tab just won't survive a reload */ }
+    placeLens(id, prev !== id && !opts.keepScroll);
     if(moving && !opts.keepScroll) window.scrollTo(0, tabScroll[id] || 0);
   }
+  const calmMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let lensSkipClick = 0; // a drag already picked the tab, so the click that follows it is ignored
   document.querySelectorAll('[data-tab-btn]').forEach(b => b.addEventListener('click', () => {
+    if(Date.now() < lensSkipClick) return;
     if(b.dataset.tabBtn !== currentTab) showTab(b.dataset.tabBtn);
-    else window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    else window.scrollTo({ top: 0, behavior: calmMotion() ? 'auto' : 'smooth' });
   }));
+
+  // The liquid glass droplet behind the open tab. It glides to a new tab with a little stretch, like a drop of
+  // water. Touch the bar and it lifts out as clear glass under your finger; drag it along and let go on a tab.
+  // (An older cached page has no droplet, and its bar works as plain buttons.)
+  const tabLens = $('tabbar') ? $('tabbar').querySelector('.tab-lens') : null;
+  const lensBtn = (id) => document.querySelector(`[data-tab-btn="${id}"]`);
+  function setLens(x, w){
+    tabLens.style.width = w + 'px';
+    tabLens.style.transform = `translateX(${x}px)`;
+  }
+  function placeLens(id, glide){
+    const b = tabLens && lensBtn(id);
+    if(!b || !b.offsetWidth) return; // wide screens hide the bar
+    const bar = $('tabbar');
+    if(!glide) bar.classList.add('no-anim');
+    const from = tabLens.getBoundingClientRect().left;
+    setLens(b.offsetLeft, b.offsetWidth);
+    if(!glide){ void tabLens.offsetWidth; bar.classList.remove('no-anim'); return; }
+    const dist = Math.abs(b.getBoundingClientRect().left - from);
+    if(dist > 2 && tabLens.animate && !calmMotion() && !bar.classList.contains('lifted')){
+      const stretch = Math.min(1.32, 1 + dist / 500); // the farther it goes, the more it stretches on the way
+      tabLens.animate([{ scale: '1 1' }, { scale: `${stretch} ${2 - stretch}`, offset: 0.35 }, { scale: '1 1' }], { duration: 520, easing: 'ease-out' });
+    }
+  }
+  if(tabLens){
+    const bar = $('tabbar');
+    let press = null;
+    const btns = () => [...bar.querySelectorAll('[data-tab-btn]')];
+    // The tab whose middle is nearest a point across the bar
+    const tabAt = (clientX) => btns().reduce((best, b) => {
+      const r = b.getBoundingClientRect(), d = Math.abs(clientX - (r.left + r.width / 2));
+      return !best || d < best.d ? { b, d } : best;
+    }, null).b;
+    function follow(clientX){
+      const r = bar.getBoundingClientRect(), w = tabLens.offsetWidth, grown = w * 0.08; // lifted, it is 16% wider
+      const x = Math.min(Math.max(clientX - r.left - w / 2, 4 + grown), r.width - w - 4 - grown);
+      tabLens.style.transform = `translateX(${x}px)`;
+      const over = tabAt(clientX);
+      btns().forEach(b => b.classList.toggle('under-lens', b === over));
+      if(press && over !== press.over){ press.over = over; if(press.dragging) tkHaptic(6); }
+    }
+    function letGo(pick){
+      if(!press) return;
+      const p = press;
+      press = null;
+      bar.classList.remove('lifted', 'dragging');
+      btns().forEach(b => b.classList.remove('under-lens'));
+      if(pick && p.dragging){
+        lensSkipClick = Date.now() + 400;
+        const id = p.over.dataset.tabBtn;
+        if(id !== currentTab) showTab(id);
+        else placeLens(id, true);
+      } else placeLens(currentTab, true);
+    }
+    bar.addEventListener('pointerdown', (e) => {
+      if(e.button > 0 || !e.isPrimary) return;
+      press = { id: e.pointerId, x0: e.clientX, dragging: false, over: tabAt(e.clientX) };
+      bar.classList.add('lifted');
+      follow(e.clientX);
+    });
+    bar.addEventListener('pointermove', (e) => {
+      if(!press || e.pointerId !== press.id) return;
+      if(!press.dragging && Math.abs(e.clientX - press.x0) > 6){
+        press.dragging = true;
+        bar.classList.add('dragging');
+        try { bar.setPointerCapture(e.pointerId); } catch(err){ /* it still follows while over the bar */ }
+      }
+      if(press.dragging) follow(e.clientX);
+    });
+    bar.addEventListener('pointerup', (e) => { if(press && e.pointerId === press.id) letGo(true); });
+    bar.addEventListener('pointercancel', () => letGo(false));
+    bar.addEventListener('lostpointercapture', (e) => { if(e.target === bar && press && press.dragging) letGo(true); }); // not a button's
+    // Keep it under the open tab when the bar changes size (a phone turned sideways, or the bar appearing)
+    if(window.ResizeObserver) new ResizeObserver(() => { if(!press) placeLens(currentTab, false); }).observe(bar);
+  }
   // Where the tab bar starts on screen, so lists and panels can stay above it
   function tabbarTop(){
     const bar = $('tabbar');

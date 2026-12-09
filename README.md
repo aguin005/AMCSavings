@@ -78,10 +78,11 @@ Add a billing period for each stretch at a given price. Price went up? Took a br
 No account, no sign-up, no ads. Everything is saved on your device. Move it to another phone or computer with **Export Backup** and **Import Backup** in the ☰ menu. Removed a ticket stub by mistake? Tap **Undo**.
 
 ### Made for iPhone
-On a phone the app is split into four tabs along the bottom: **Home** (your savings and the Box Office Window), **Savings** (the chart, Savings by Month and your billing), **Stats** (the charts) and **Stubs** (every ticket stub). Each tab keeps your place, and tapping the tab you're on takes you back to its top. Big tap targets, number pads for prices and seats, and light and dark mode.
+On a phone the app is split into four tabs along the bottom: **Home** (your savings and the Box Office Window), **Savings** (the chart, Savings by Month and your billing), **Stats** (the charts) and **Stubs** (every ticket stub). The tab bar is liquid glass, floating over the page: touch it and the bubble around the open tab lifts out, and you can slide it to another tab and let go. Each tab keeps your place, and tapping the tab you're on takes you back to its top. Big tap targets, number pads for prices and seats, and light and dark mode.
 
 ## What's new
 
+- **Liquid glass tab bar:** the tab bar floats over the page as glass, and you can slide its bubble from tab to tab.
 - **Tabs on iPhone:** Home, Savings, Stats and Stubs along the bottom, so you no longer scroll past every chart to reach the form.
 - **Pick the fee like the showtime:** tap your usual fee, a common amount, or type another one.
 - **Tear it yourself:** drag the stub down and the tear follows your finger, catching at each hole before it gives, then the stub flies off the way you flicked it. Let go partway and it waits for you. A tap tears it at once, and it tears itself after 2.5 seconds if you leave it.
