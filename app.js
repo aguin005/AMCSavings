@@ -2,7 +2,7 @@
   // The page and this script are cached separately, so right after an update a browser can pair
   // an old cached page with this script. Reload once to get the matching page rather than run
   // against markup this script doesn't know. Keep BUILD equal to data-build in index.html.
-  const BUILD = '14';
+  const BUILD = '15';
   try {
     if(document.documentElement.getAttribute('data-build') !== BUILD){
       // A reload has just re-checked the page with the server, so another one can't help
@@ -1676,9 +1676,9 @@
     render();
   });
 
-  // ===== The ticket tear: adding a stub tears it off a paper ticket =====
-  // A cream ticket slides up with a slight tilt, tenses, and tears along its perforation in uneven bursts
-  // (fast runs, catches at a few holes, a fast finish). The stub swings away and arcs off while the ticket
+  // ===== The ticket tear: adding a stub tears it off a ticket =====
+  // A ticket slides up with a slight tilt, tenses, and tears along its perforation in uneven bursts
+  // (fast runs, catches at a few holes, a fast finish). The red stub swings away and arcs off while the ticket
   // springs back with a wobble and a few paper specks fall. Every tear has a new edge. The sound is opt-in
   // (Ticket Tear Sound in the menu); a phone gives a haptic tap as the rip starts and a lighter one at release.
   // With Reduce Motion the ticket fades in, splits in two, and fades out.
@@ -1689,59 +1689,33 @@
   const tkEaseOutCubic = (u) => 1 - (1 - u) ** 3;
   let tkActive = null;
 
-  // The paper's texture and the ink's wear, made once
-  let tkTiles = null;
-  function tkTextures(){
-    if(tkTiles) return tkTiles;
-    const tile = (size, paint) => { const c = document.createElement('canvas'); c.width = c.height = size; paint(c.getContext('2d'), size); return `url("${c.toDataURL()}")`; };
-    const grain = tile(120, (g, n) => {
-      const img = g.createImageData(n, n);
-      for(let i = 0; i < img.data.length; i += 4){
-        const dark = Math.random() > 0.35;
-        img.data[i] = dark ? 110 : 255; img.data[i + 1] = dark ? 72 : 252; img.data[i + 2] = dark ? 30 : 240;
-        img.data[i + 3] = Math.random() * (dark ? 34 : 40);
-      }
-      g.putImageData(img, 0, 0);
-    });
-    // Mostly solid, with specks and a few soft blotches where the ink wore thin
-    const wear = tile(96, (g, n) => {
-      g.fillStyle = '#000'; g.fillRect(0, 0, n, n);
-      g.globalCompositeOperation = 'destination-out';
-      for(let i = 0; i < 260; i++){ g.fillStyle = `rgba(0,0,0,${tkRand(0.25, 0.8).toFixed(2)})`; g.fillRect(Math.random() * n, Math.random() * n, tkRand(0.6, 1.6), tkRand(0.6, 1.6)); }
-      for(let i = 0; i < 5; i++){
-        const x = Math.random() * n, y = Math.random() * n, r = tkRand(4, 10);
-        const grd = g.createRadialGradient(x, y, 0, x, y, r);
-        grd.addColorStop(0, 'rgba(0,0,0,0.45)'); grd.addColorStop(1, 'rgba(0,0,0,0)');
-        g.fillStyle = grd; g.fillRect(x - r, y - r, r * 2, r * 2);
-      }
-    });
-    return (tkTiles = { grain, wear });
-  }
-
-  // The perforation: a column of holes, with jagged bridges of paper between them that tear differently each time
+  // The ticket's shape: rounded corners, a half-circle notch at each end of the perforation, and between the
+  // notches a column of small holes, with jagged bridges of paper between them that tear differently each time
   function tkGeometry(W, H){
-    const sc = W / 340, seam = Math.round(W * 0.67), n = 9, gap = H / n, r = 2.3 * sc, notch = 8 * sc;
-    const holes = Array.from({ length: n }, (_, i) => gap * (i + 0.5));
+    const sc = W / 340, seam = Math.round(W * 0.7), n = 10, r = 1.9 * sc, notch = 9 * sc, corner = 14 * sc;
+    const gap = (H - 2 * notch) / n;
+    const holes = Array.from({ length: n }, (_, i) => notch + gap * (i + 0.5));
     const bridges = [];
     for(let i = 0; i <= n; i++){
-      const y0 = i === 0 ? 0 : holes[i - 1] + r, y1 = i === n ? H : holes[i] - r;
+      const y0 = i === 0 ? notch : holes[i - 1] + r, y1 = i === n ? H - notch : holes[i] - r;
       const k = 2 + Math.floor(Math.random() * 3), pts = [];
       for(let j = 1; j <= k; j++) pts.push([seam + tkRand(-1.8, 1.8) * sc, y0 + ((y1 - y0) * (j + tkRand(-0.3, 0.3))) / (k + 1)]);
-      bridges.push({ y0, y1, pts, top: i === 0 ? seam + tkRand(-1.5, 1.5) * sc : seam, bottom: i === n ? seam + tkRand(-1.5, 1.5) * sc : seam });
+      bridges.push({ y0, y1, pts, top: seam, bottom: seam });
     }
-    return { W, H, sc, seam, n, holes, r, notch, bridges };
+    return { W, H, sc, seam, n, holes, r, notch, corner, bridges };
   }
   // The two halves' outlines. stretch pulls the holes taller as the paper takes the strain.
   function tkOutlines(G, stretch){
-    const { W, H, holes, r, notch, bridges } = G;
+    const { W, H, seam, holes, r, notch, corner: R, bridges } = G;
     const rx = r * (1 - 0.2 * stretch), ry = r * (1 + 0.8 * stretch);
-    const corner = (cx, cy, a0, a1) => { const out = []; for(let k = 0; k <= 6; k++){ const a = ((a0 + ((a1 - a0) * k) / 6) * Math.PI) / 180; out.push([cx + notch * Math.cos(a), cy + notch * Math.sin(a)]); } return out; };
+    // points along an arc of radius rad around (cx, cy), from angle a0 to a1 in degrees
+    const arc = (cx, cy, rad, a0, a1) => { const out = []; for(let k = 0; k <= 6; k++){ const a = ((a0 + ((a1 - a0) * k) / 6) * Math.PI) / 180; out.push([cx + rad * Math.cos(a), cy + rad * Math.sin(a)]); } return out; };
     const down = [], up = [];
     bridges.forEach((b, i) => {
       down.push([b.top, b.y0], ...b.pts, [b.bottom, b.y1]);
       if(i < holes.length){
         const cy = holes[i];
-        for(let k = 1; k < 6; k++){ const a = -Math.PI / 2 + (Math.PI * k) / 6; down.push([G.seam - rx * Math.cos(a), cy + ry * Math.sin(a)]); }
+        for(let k = 1; k < 6; k++){ const a = -Math.PI / 2 + (Math.PI * k) / 6; down.push([seam - rx * Math.cos(a), cy + ry * Math.sin(a)]); }
       }
     });
     for(let i = bridges.length - 1; i >= 0; i--){
@@ -1749,11 +1723,11 @@
       up.push([b.bottom, b.y1], ...b.pts.slice().reverse(), [b.top, b.y0]);
       if(i > 0){
         const cy = holes[i - 1];
-        for(let k = 1; k < 6; k++){ const a = Math.PI / 2 - (Math.PI * k) / 6; up.push([G.seam + rx * Math.cos(a), cy + ry * Math.sin(a)]); }
+        for(let k = 1; k < 6; k++){ const a = Math.PI / 2 - (Math.PI * k) / 6; up.push([seam + rx * Math.cos(a), cy + ry * Math.sin(a)]); }
       }
     }
-    const main = [...corner(0, 0, 0, 90).reverse(), ...down, ...corner(0, H, -90, 0).reverse()];
-    const stub = [...up, ...corner(W, 0, 90, 180).reverse(), ...corner(W, H, 180, 270).reverse()];
+    const main = [...arc(R, R, R, 180, 270), ...arc(seam, 0, notch, 180, 90), ...down, ...arc(seam, H, notch, 270, 180), ...arc(R, H - R, R, 90, 180)];
+    const stub = [...up, ...arc(seam, 0, notch, 90, 0), ...arc(W - R, R, R, 270, 360), ...arc(W - R, H - R, R, 0, 90), ...arc(seam, H, notch, 0, -90)];
     const poly = (pts) => `polygon(${pts.map(([x, y]) => `${x.toFixed(2)}px ${y.toFixed(2)}px`).join(',')})`;
     return { main: poly(main), stub: poly(stub) };
   }
@@ -1862,45 +1836,60 @@
     return segs[segs.length - 1].p1;
   };
 
+  // A barcode that belongs to this stub: its bars come from the movie's id
+  function tkBarcode(key){
+    let h = 2166136261;
+    for(const ch of String(key)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+    let s = h >>> 0;
+    const rnd = () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    let x = 0, bars = '';
+    while(x < 72){ const w = 1 + Math.floor(rnd() * 3); bars += `<rect x="${x}" width="${w}" height="20"/>`; x += w + 1 + Math.floor(rnd() * 2); }
+    return `<svg class="tk-barcode" viewBox="0 0 ${x} 20" preserveAspectRatio="none" aria-hidden="true">${bars}</svg>`;
+  }
+
   function playTicketTear(m, number){
     if(tkActive) tkActive.end();
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const W = Math.round(Math.min(340, window.innerWidth * 0.86)), H = Math.round(W * 0.45);
-    const G = tkGeometry(W, H), sc = G.sc, tex = tkTextures();
+    const W = Math.round(Math.min(340, window.innerWidth * 0.86)), H = Math.round(W * 0.5);
+    const G = tkGeometry(W, H), sc = G.sc;
     const d = parseDate(m.date);
-    const when = d ? d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }).replace(/,/g, '') : '';
+    const when = d ? d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '';
     const seat = m.seatRow && m.seatNumber ? `Seat ${m.seatRow}${m.seatNumber}` : 'Admit one';
+    const field = (label, value) => `<div class="tk-field"><span>${label}</span><b>${escapeHtml(value)}</b></div>`;
     const face = `
       <div class="tk-face">
+        <div class="tk-stubbg" style="left:${G.seam}px"></div>
         <div class="tk-crease" style="left:${G.seam}px"></div>
-        <div class="tk-ink">
-          <div class="tk-border"></div>
-          <div class="tk-print" style="width:${G.seam}px">
-            <div class="tk-top"><span>Admit one</span><span>A-List</span></div>
-            <div class="tk-title">${escapeHtml(m.title || 'Untitled')}</div>
-            <div class="tk-meta"><span>${escapeHtml(when)}</span>${m.time ? `<span>${escapeHtml(fmtTime(m.time))}</span>` : ''}</div>
-            ${m.theater ? `<div class="tk-place">${escapeHtml(m.theater)}</div>` : ''}
+        <div class="tk-print" style="width:${G.seam}px">
+          <div class="tk-head">
+            <div class="tk-poster"><span>${escapeHtml(initials(m.title || '?'))}</span>${m.posterPath ? `<img src="${TMDB_IMG}${m.posterPath}" alt="">` : ''}</div>
+            <div class="tk-headtext">
+              <div class="tk-kicker">A-List</div>
+              <div class="tk-title">${escapeHtml(m.title || 'Untitled')}</div>
+              ${m.theater ? `<div class="tk-place">${escapeHtml(m.theater)}</div>` : ''}
+            </div>
           </div>
-          <div class="tk-stubprint" style="left:${G.seam}px; width:${W - G.seam}px">
-            <div class="tk-label">Stub no.</div>
-            <div class="tk-no">${String(number).padStart(3, '0')}</div>
-            <div class="tk-seat">${escapeHtml(seat)}</div>
-            <div class="tk-price">${fmtMoney(Number(m.price) || 0)}</div>
-          </div>
+          <div class="tk-fields">${when ? field('Date', when) : ''}${m.time ? field('Time', fmtTime(m.time)) : ''}${field('Price', fmtMoney(Number(m.price) || 0))}</div>
+        </div>
+        <div class="tk-stubprint" style="left:${G.seam}px; width:${W - G.seam}px">
+          <div class="tk-label">Stub</div>
+          <div class="tk-no">${String(number).padStart(3, '0')}</div>
+          <div class="tk-seat">${escapeHtml(seat)}</div>
+          ${tkBarcode(m.id || m.title || '')}
         </div>
       </div>`;
     const lines = tkOutlines(G, 0);
     const layer = document.createElement('div');
     layer.className = 'tk-layer';
     layer.setAttribute('aria-hidden', 'true');
-    layer.style.setProperty('--tk-grain', tex.grain);
-    layer.style.setProperty('--tk-wear', tex.wear);
     layer.innerHTML = `
       <div class="tk" style="--sc:${sc.toFixed(3)}; width:${W}px; height:${H}px">
         <div class="tk-part tk-stub-part"><div class="tk-paper" style="clip-path:${lines.stub}">${face}</div>${tkEdgeSvg(G, 'stub')}</div>
         <div class="tk-part tk-main-part"><div class="tk-paper" style="clip-path:${lines.main}">${face}</div>${tkEdgeSvg(G, 'main')}</div>
       </div>`;
     document.body.appendChild(layer);
+    // A poster that fails to load leaves the title's initials in its place
+    layer.querySelectorAll('.tk-poster img').forEach(img => img.addEventListener('error', () => img.remove()));
     const tk = layer.querySelector('.tk'), mainPart = layer.querySelector('.tk-main-part'), stubPart = layer.querySelector('.tk-stub-part');
     const papers = layer.querySelectorAll('.tk-paper');
     const edges = [...layer.querySelectorAll('.tk-edge g')];
@@ -1995,7 +1984,7 @@
         if(!specks.length){
           for(let i = 0; i < 12; i++){
             const el = document.createElement('i');
-            el.className = 'tk-speck';
+            el.className = i % 2 ? 'tk-speck tk-speck-red' : 'tk-speck';
             const size = tkRand(2, 4.2) * sc;
             el.style.width = `${size.toFixed(1)}px`;
             el.style.height = `${(size * tkRand(0.5, 1)).toFixed(1)}px`;
