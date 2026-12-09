@@ -2,7 +2,7 @@
   // The page and this script are cached separately, so right after an update a browser can pair
   // an old cached page with this script. Reload once to get the matching page rather than run
   // against markup this script doesn't know. Keep BUILD equal to data-build in index.html.
-  const BUILD = '14';
+  const BUILD = '15';
   try {
     if(document.documentElement.getAttribute('data-build') !== BUILD){
       // A reload has just re-checked the page with the server, so another one can't help
@@ -1676,11 +1676,13 @@
     render();
   });
 
-  // ===== The ticket tear: adding a stub tears it off a paper ticket =====
-  // A cream ticket slides up with a slight tilt, tenses, and tears along its perforation in uneven bursts
-  // (fast runs, catches at a few holes, a fast finish). The stub swings away and arcs off while the ticket
-  // springs back with a wobble and a few paper specks fall. Every tear has a new edge. The sound is opt-in
-  // (Ticket Tear Sound in the menu); a phone gives a haptic tap as the rip starts and a lighter one at release.
+  // ===== The ticket tear: adding a stub tears it off a ticket =====
+  // A ticket slides up with a slight tilt and waits for a hand: drag the red stub down and away and the tear
+  // follows the finger along the perforation, each bit of paper between the holes holding for a moment and then
+  // giving. Past the last hole the stub rips free and flies off the way it was thrown, while the ticket springs
+  // back with a wobble and a few paper specks fall. A tap on the ticket, or 2.5 seconds without a touch, and it
+  // tears itself in uneven bursts (fast runs, catches at a few holes, a fast finish). Every tear has a new edge.
+  // The sound is opt-in (Ticket Tear Sound in the menu); a phone gives haptic taps as the paper gives.
   // With Reduce Motion the ticket fades in, splits in two, and fades out.
   const LS_SOUND = 'alist_ledger_sound';
   const tkSoundOn = () => localStorage.getItem(LS_SOUND) === 'on';
@@ -1689,59 +1691,33 @@
   const tkEaseOutCubic = (u) => 1 - (1 - u) ** 3;
   let tkActive = null;
 
-  // The paper's texture and the ink's wear, made once
-  let tkTiles = null;
-  function tkTextures(){
-    if(tkTiles) return tkTiles;
-    const tile = (size, paint) => { const c = document.createElement('canvas'); c.width = c.height = size; paint(c.getContext('2d'), size); return `url("${c.toDataURL()}")`; };
-    const grain = tile(120, (g, n) => {
-      const img = g.createImageData(n, n);
-      for(let i = 0; i < img.data.length; i += 4){
-        const dark = Math.random() > 0.35;
-        img.data[i] = dark ? 110 : 255; img.data[i + 1] = dark ? 72 : 252; img.data[i + 2] = dark ? 30 : 240;
-        img.data[i + 3] = Math.random() * (dark ? 34 : 40);
-      }
-      g.putImageData(img, 0, 0);
-    });
-    // Mostly solid, with specks and a few soft blotches where the ink wore thin
-    const wear = tile(96, (g, n) => {
-      g.fillStyle = '#000'; g.fillRect(0, 0, n, n);
-      g.globalCompositeOperation = 'destination-out';
-      for(let i = 0; i < 260; i++){ g.fillStyle = `rgba(0,0,0,${tkRand(0.25, 0.8).toFixed(2)})`; g.fillRect(Math.random() * n, Math.random() * n, tkRand(0.6, 1.6), tkRand(0.6, 1.6)); }
-      for(let i = 0; i < 5; i++){
-        const x = Math.random() * n, y = Math.random() * n, r = tkRand(4, 10);
-        const grd = g.createRadialGradient(x, y, 0, x, y, r);
-        grd.addColorStop(0, 'rgba(0,0,0,0.45)'); grd.addColorStop(1, 'rgba(0,0,0,0)');
-        g.fillStyle = grd; g.fillRect(x - r, y - r, r * 2, r * 2);
-      }
-    });
-    return (tkTiles = { grain, wear });
-  }
-
-  // The perforation: a column of holes, with jagged bridges of paper between them that tear differently each time
+  // The ticket's shape: rounded corners, a half-circle notch at each end of the perforation, and between the
+  // notches a column of small holes, with jagged bridges of paper between them that tear differently each time
   function tkGeometry(W, H){
-    const sc = W / 340, seam = Math.round(W * 0.67), n = 9, gap = H / n, r = 2.3 * sc, notch = 8 * sc;
-    const holes = Array.from({ length: n }, (_, i) => gap * (i + 0.5));
+    const sc = W / 340, seam = Math.round(W * 0.7), n = 10, r = 1.9 * sc, notch = 9 * sc, corner = 14 * sc;
+    const gap = (H - 2 * notch) / n;
+    const holes = Array.from({ length: n }, (_, i) => notch + gap * (i + 0.5));
     const bridges = [];
     for(let i = 0; i <= n; i++){
-      const y0 = i === 0 ? 0 : holes[i - 1] + r, y1 = i === n ? H : holes[i] - r;
+      const y0 = i === 0 ? notch : holes[i - 1] + r, y1 = i === n ? H - notch : holes[i] - r;
       const k = 2 + Math.floor(Math.random() * 3), pts = [];
       for(let j = 1; j <= k; j++) pts.push([seam + tkRand(-1.8, 1.8) * sc, y0 + ((y1 - y0) * (j + tkRand(-0.3, 0.3))) / (k + 1)]);
-      bridges.push({ y0, y1, pts, top: i === 0 ? seam + tkRand(-1.5, 1.5) * sc : seam, bottom: i === n ? seam + tkRand(-1.5, 1.5) * sc : seam });
+      bridges.push({ y0, y1, pts, top: seam, bottom: seam });
     }
-    return { W, H, sc, seam, n, holes, r, notch, bridges };
+    return { W, H, sc, seam, n, holes, r, notch, corner, bridges };
   }
   // The two halves' outlines. stretch pulls the holes taller as the paper takes the strain.
   function tkOutlines(G, stretch){
-    const { W, H, holes, r, notch, bridges } = G;
+    const { W, H, seam, holes, r, notch, corner: R, bridges } = G;
     const rx = r * (1 - 0.2 * stretch), ry = r * (1 + 0.8 * stretch);
-    const corner = (cx, cy, a0, a1) => { const out = []; for(let k = 0; k <= 6; k++){ const a = ((a0 + ((a1 - a0) * k) / 6) * Math.PI) / 180; out.push([cx + notch * Math.cos(a), cy + notch * Math.sin(a)]); } return out; };
+    // points along an arc of radius rad around (cx, cy), from angle a0 to a1 in degrees
+    const arc = (cx, cy, rad, a0, a1) => { const out = []; for(let k = 0; k <= 6; k++){ const a = ((a0 + ((a1 - a0) * k) / 6) * Math.PI) / 180; out.push([cx + rad * Math.cos(a), cy + rad * Math.sin(a)]); } return out; };
     const down = [], up = [];
     bridges.forEach((b, i) => {
       down.push([b.top, b.y0], ...b.pts, [b.bottom, b.y1]);
       if(i < holes.length){
         const cy = holes[i];
-        for(let k = 1; k < 6; k++){ const a = -Math.PI / 2 + (Math.PI * k) / 6; down.push([G.seam - rx * Math.cos(a), cy + ry * Math.sin(a)]); }
+        for(let k = 1; k < 6; k++){ const a = -Math.PI / 2 + (Math.PI * k) / 6; down.push([seam - rx * Math.cos(a), cy + ry * Math.sin(a)]); }
       }
     });
     for(let i = bridges.length - 1; i >= 0; i--){
@@ -1749,11 +1725,11 @@
       up.push([b.bottom, b.y1], ...b.pts.slice().reverse(), [b.top, b.y0]);
       if(i > 0){
         const cy = holes[i - 1];
-        for(let k = 1; k < 6; k++){ const a = Math.PI / 2 - (Math.PI * k) / 6; up.push([G.seam + rx * Math.cos(a), cy + ry * Math.sin(a)]); }
+        for(let k = 1; k < 6; k++){ const a = Math.PI / 2 - (Math.PI * k) / 6; up.push([seam + rx * Math.cos(a), cy + ry * Math.sin(a)]); }
       }
     }
-    const main = [...corner(0, 0, 0, 90).reverse(), ...down, ...corner(0, H, -90, 0).reverse()];
-    const stub = [...up, ...corner(W, 0, 90, 180).reverse(), ...corner(W, H, 180, 270).reverse()];
+    const main = [...arc(R, R, R, 180, 270), ...arc(seam, 0, notch, 180, 90), ...down, ...arc(seam, H, notch, 270, 180), ...arc(R, H - R, R, 90, 180)];
+    const stub = [...up, ...arc(seam, 0, notch, 90, 0), ...arc(W - R, R, R, 270, 360), ...arc(W - R, H - R, R, 0, 90), ...arc(seam, H, notch, 0, -90)];
     const poly = (pts) => `polygon(${pts.map(([x, y]) => `${x.toFixed(2)}px ${y.toFixed(2)}px`).join(',')})`;
     return { main: poly(main), stub: poly(stub) };
   }
@@ -1813,6 +1789,7 @@
         src.start(t, Math.random() * 0.9, len + 0.01);
       }
     });
+    if(thudAt == null) return;
     const at = t0 + thudAt / 1000, o = ac.createOscillator(), og = ac.createGain();
     o.type = 'sine';
     o.frequency.setValueAtTime(130, at);
@@ -1838,71 +1815,104 @@
     } catch(e){ /* no haptics here */ }
   }
 
-  // The rip's timing: a slow start, a catch at a hole or two, then a fast finish
-  function tkPlan(nb){
+  // The rip's timing when the ticket tears itself: a slow start, a catch at a hole or two, then a fast finish.
+  // It picks up wherever a drag left the tear (from = bridges already torn).
+  function tkPlan(nb, from, start){
     const segs = [];
-    let t = 500;
+    let t = start;
     const run = (p0, p1, dur, curve) => { segs.push({ t0: t, t1: t + dur, p0, p1, curve }); t += dur; };
-    const a = 2 + Math.floor(Math.random() * 3), b = Math.min(nb - 2, a + 2 + Math.floor(Math.random() * 3));
-    run(0, a, tkRand(60, 85), 1.7); t += tkRand(30, 50);
-    run(a, b, tkRand(45, 65), 1); t += tkRand(18, 40);
-    if(nb - b > 3 && Math.random() < 0.5){
-      const c = b + 1 + Math.floor(Math.random() * (nb - b - 2));
-      run(b, c, tkRand(25, 40), 1); t += tkRand(14, 24);
-      run(c, nb, tkRand(25, 35), 0.6);
-    } else run(b, nb, tkRand(30, 45), 0.6);
-    return { segs, ripEnd: t, angle: tkRand(13, 19), tilt: -tkRand(2, 3), pull: tkRand(3, 4.5), jerk: tkRand(2, 4) };
+    const a = Math.floor(from) + 2 + Math.floor(Math.random() * 3);
+    if(a < nb - 3){
+      const b = Math.min(nb - 2, a + 2 + Math.floor(Math.random() * 3));
+      run(from, a, tkRand(60, 85), from ? 1 : 1.7); t += tkRand(30, 50);
+      run(a, b, tkRand(45, 65), 1); t += tkRand(18, 40);
+      if(nb - b > 3 && Math.random() < 0.5){
+        const c = b + 1 + Math.floor(Math.random() * (nb - b - 2));
+        run(b, c, tkRand(25, 40), 1); t += tkRand(14, 24);
+        run(c, nb, tkRand(25, 35), 0.6);
+      } else run(b, nb, tkRand(30, 45), 0.6);
+    } else run(from, nb, tkRand(40, 70), 0.8);
+    return { segs, ripEnd: t };
   }
   const tkProgress = (segs, t) => {
-    if(t < segs[0].t0) return 0;
+    if(t < segs[0].t0) return segs[0].p0;
     for(const s of segs){
       if(t < s.t0) return s.p0; // a catch at a hole
       if(t <= s.t1) return s.p0 + (s.p1 - s.p0) * ((t - s.t0) / (s.t1 - s.t0)) ** s.curve;
     }
     return segs[segs.length - 1].p1;
   };
+  // Tearing by hand: how far a pull of d pixels has torn. Each bridge holds while the strain builds over the
+  // first half of its share of the pull, then gives. tkPullFor is the reverse, to pick up a half-torn ticket.
+  const tkGive = (x) => x < 0.55 ? 0.1 * (x / 0.55) : 0.1 + 0.9 * ((x - 0.55) / 0.45) ** 0.7;
+  function tkPullTear(d, unit, nb){
+    const u = Math.max(0, d) / unit, i = Math.floor(u), x = u - i, give = tkGive(x);
+    if(i >= nb) return { p: nb, strain: 0 };
+    return { p: i + give, strain: x < 0.55 ? x / 0.55 : 1 - (give - 0.1) / 0.9 }; // the strain eases off as it gives
+  }
+  function tkPullFor(p, unit){
+    const i = Math.floor(p), g = p - i;
+    const x = g < 0.1 ? (g / 0.1) * 0.55 : 0.55 + 0.45 * ((g - 0.1) / 0.9) ** (1 / 0.7);
+    return (i + x) * unit;
+  }
+
+  // A barcode that belongs to this stub: its bars come from the movie's id
+  function tkBarcode(key){
+    let h = 2166136261;
+    for(const ch of String(key)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+    let s = h >>> 0;
+    const rnd = () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    let x = 0, bars = '';
+    while(x < 72){ const w = 1 + Math.floor(rnd() * 3); bars += `<rect x="${x}" width="${w}" height="20"/>`; x += w + 1 + Math.floor(rnd() * 2); }
+    return `<svg class="tk-barcode" viewBox="0 0 ${x} 20" preserveAspectRatio="none" aria-hidden="true">${bars}</svg>`;
+  }
 
   function playTicketTear(m, number){
     if(tkActive) tkActive.end();
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const W = Math.round(Math.min(340, window.innerWidth * 0.86)), H = Math.round(W * 0.45);
-    const G = tkGeometry(W, H), sc = G.sc, tex = tkTextures();
+    const W = Math.round(Math.min(340, window.innerWidth * 0.86)), H = Math.round(W * 0.5);
+    const G = tkGeometry(W, H), sc = G.sc;
     const d = parseDate(m.date);
-    const when = d ? d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }).replace(/,/g, '') : '';
+    const when = d ? d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '';
     const seat = m.seatRow && m.seatNumber ? `Seat ${m.seatRow}${m.seatNumber}` : 'Admit one';
+    const field = (label, value) => `<div class="tk-field"><span>${label}</span><b>${escapeHtml(value)}</b></div>`;
     const face = `
       <div class="tk-face">
+        <div class="tk-stubbg" style="left:${G.seam}px"></div>
         <div class="tk-crease" style="left:${G.seam}px"></div>
-        <div class="tk-ink">
-          <div class="tk-border"></div>
-          <div class="tk-print" style="width:${G.seam}px">
-            <div class="tk-top"><span>Admit one</span><span>A-List</span></div>
-            <div class="tk-title">${escapeHtml(m.title || 'Untitled')}</div>
-            <div class="tk-meta"><span>${escapeHtml(when)}</span>${m.time ? `<span>${escapeHtml(fmtTime(m.time))}</span>` : ''}</div>
-            ${m.theater ? `<div class="tk-place">${escapeHtml(m.theater)}</div>` : ''}
+        <div class="tk-print" style="width:${G.seam}px">
+          <div class="tk-head">
+            <div class="tk-poster"><span>${escapeHtml(initials(m.title || '?'))}</span>${m.posterPath ? `<img src="${TMDB_IMG}${m.posterPath}" alt="" draggable="false">` : ''}</div>
+            <div class="tk-headtext">
+              <div class="tk-kicker">A-List</div>
+              <div class="tk-title">${escapeHtml(m.title || 'Untitled')}</div>
+              ${m.theater ? `<div class="tk-place">${escapeHtml(m.theater)}</div>` : ''}
+            </div>
           </div>
-          <div class="tk-stubprint" style="left:${G.seam}px; width:${W - G.seam}px">
-            <div class="tk-label">Stub no.</div>
-            <div class="tk-no">${String(number).padStart(3, '0')}</div>
-            <div class="tk-seat">${escapeHtml(seat)}</div>
-            <div class="tk-price">${fmtMoney(Number(m.price) || 0)}</div>
-          </div>
+          <div class="tk-fields">${when ? field('Date', when) : ''}${m.time ? field('Time', fmtTime(m.time)) : ''}${field('Price', fmtMoney(Number(m.price) || 0))}</div>
+        </div>
+        <div class="tk-stubprint" style="left:${G.seam}px; width:${W - G.seam}px">
+          <div class="tk-label">Stub</div>
+          <div class="tk-no">${String(number).padStart(3, '0')}</div>
+          <div class="tk-seat">${escapeHtml(seat)}</div>
+          ${tkBarcode(m.id || m.title || '')}
         </div>
       </div>`;
     const lines = tkOutlines(G, 0);
     const layer = document.createElement('div');
     layer.className = 'tk-layer';
     layer.setAttribute('aria-hidden', 'true');
-    layer.style.setProperty('--tk-grain', tex.grain);
-    layer.style.setProperty('--tk-wear', tex.wear);
     layer.innerHTML = `
       <div class="tk" style="--sc:${sc.toFixed(3)}; width:${W}px; height:${H}px">
         <div class="tk-part tk-stub-part"><div class="tk-paper" style="clip-path:${lines.stub}">${face}</div>${tkEdgeSvg(G, 'stub')}</div>
         <div class="tk-part tk-main-part"><div class="tk-paper" style="clip-path:${lines.main}">${face}</div>${tkEdgeSvg(G, 'main')}</div>
+        <div class="tk-hint">Drag the stub to tear</div>
       </div>`;
     document.body.appendChild(layer);
+    // A poster that fails to load leaves the title's initials in its place
+    layer.querySelectorAll('.tk-poster img').forEach(img => img.addEventListener('error', () => img.remove()));
     const tk = layer.querySelector('.tk'), mainPart = layer.querySelector('.tk-main-part'), stubPart = layer.querySelector('.tk-stub-part');
-    const papers = layer.querySelectorAll('.tk-paper');
+    const papers = layer.querySelectorAll('.tk-paper'), hint = layer.querySelector('.tk-hint');
     const edges = [...layer.querySelectorAll('.tk-edge g')];
     const showEdges = (count) => edges.forEach(g => { g.style.opacity = Number(g.dataset.bridge) < count ? '1' : '0'; });
 
@@ -1918,13 +1928,13 @@
       if(tkActive === state) tkActive = null;
     } };
     tkActive = state;
-    // A tap or Escape puts it away early
+    // Escape puts it away early, and so does a tap outside the ticket
     const dismiss = () => { if(done) return; layer.classList.add('tk-out'); timers.push(setTimeout(state.end, 180)); };
     const onKey = (e) => { if(e.key === 'Escape') dismiss(); };
-    layer.addEventListener('pointerdown', dismiss);
     document.addEventListener('keydown', onKey);
 
     if(reduce){
+      layer.addEventListener('pointerdown', dismiss);
       // Fade in, split in two, fade out
       tk.style.transform = 'rotate(-2deg)';
       layer.classList.add('tk-still');
@@ -1938,64 +1948,166 @@
       return;
     }
 
-    const plan = tkPlan(G.bridges.length), nb = G.bridges.length, tR = plan.ripEnd;
-    const flight = 420, exitAt = tR + flight + 480, exitLen = 280;
-    if(tkSoundOn()) tkTearSound(plan.segs, tR + flight - 40);
-    timers.push(setTimeout(() => tkHaptic(14), 500), setTimeout(() => tkHaptic(7), tR));
+    const nb = G.bridges.length;
+    const feel = { angle: tkRand(13, 19), tilt: -tkRand(2, 3), pull: tkRand(3, 4.5), jerk: tkRand(2, 4) };
+    const flight = 420, hold = 480, exitLen = 280, wait = 2500, slack = 14 * sc, unit = 7.5 * sc;
     const Y0 = Math.min(window.innerHeight * 0.6, 420);
     const pivot = (x, y, a) => `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px) rotate(${a.toFixed(3)}deg) translate(${(-x).toFixed(2)}px, ${(-y).toFixed(2)}px)`;
     const cx = (G.seam + W) / 2, cy = H / 2;
+    const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
     const specks = [];
-    let lastStretch = -1, lastShown = -1;
-    const start = performance.now();
+    let lastStretch = -1, lastShown = -1, lastT = 0, tug = 0;
+    const start = performance.now(), now = () => performance.now() - start;
+    // Where the tear stands. mode: 'wait' (for a hand), 'drag', 'settle' (let go partway), 'auto' (tearing
+    // itself), 'free' (the stub has let go). torn counts the bridges that have given and never goes back;
+    // p is where the stub hangs now, which a drag can swing back.
+    let mode = 'wait', torn = 0, p = 0, ten = 0, tenTo = 0, strain = 0, autoAt = 300 + wait, run = null, tR = Infinity, toss = null, settle = null;
+
+    // t is when it starts, which can be a moment before this frame
+    const startAuto = (t) => {
+      if(mode === 'auto' || mode === 'free') return;
+      const tense = torn === 0, rip = t + (tense ? 200 : 0); // a fresh ticket tenses first; a half-torn one just goes
+      run = { t0: t, tense, ten0: ten, ...tkPlan(nb, torn, rip) };
+      mode = 'auto';
+      const at = now();
+      if(tkSoundOn()) tkTearSound(run.segs.map(s => ({ t0: s.t0 - at, t1: s.t1 - at })), run.ripEnd - at + flight - 40);
+      timers.push(setTimeout(() => tkHaptic(14), Math.max(0, rip - at)));
+    };
+    const release = (t, v) => {
+      mode = 'free'; tR = t; toss = v; torn = p = nb; strain = 0;
+      tkHaptic(7);
+      if(v && tkSoundOn()) tkTearSound([], flight - 40); // a drag's crackles played as it went; this is the thud
+    };
+
+    // The hand: press the stub and drag it away to tear, a tap on the ticket tears it, a tap outside puts it away
+    let grab = null, lastBreak = -1e9;
+    const trail = [];
+    layer.addEventListener('pointerdown', (e) => {
+      if(done || grab) return; // one hand at a time: a second finger changes nothing
+      const r = tk.getBoundingClientRect(), inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+      if(!inside || mode === 'auto' || mode === 'free'){ dismiss(); return; }
+      e.preventDefault();
+      const stubX = r.left + (r.width - W) / 2 + G.seam - 24 * sc;
+      grab = { id: e.pointerId, x: e.clientX, y: e.clientY, onStub: e.clientX >= stubX, moved: false, base: 0 };
+      try { layer.setPointerCapture(e.pointerId); } catch(err){ /* still works without capture */ }
+      if(tkSoundOn()) tkAudio(); // wake the audio while this counts as a tap
+    });
+    layer.addEventListener('pointermove', (e) => {
+      if(!grab || e.pointerId !== grab.id || done) return;
+      const dx = e.clientX - grab.x, dy = e.clientY - grab.y;
+      if(!grab.moved && Math.hypot(dx, dy) > 6){
+        grab.moved = true;
+        if(grab.onStub && (mode === 'wait' || mode === 'settle')){
+          mode = 'drag';
+          grab.base = torn > 0 ? slack + tkPullFor(p, unit) : 0; // a half-torn stub picks up where it hangs
+          trail.length = 0;
+          tkHaptic(10);
+          layer.classList.add('tk-grabbing');
+        }
+      }
+      if(mode !== 'drag') return;
+      const t = now();
+      trail.push([t, e.clientX, e.clientY]);
+      while(trail.length > 2 && t - trail[0][0] > 90) trail.shift();
+      // pulling down and away from the ticket tears it
+      const d = grab.base + 0.55 * dx + 0.85 * dy, r = tkPullTear(d - slack, unit, nb);
+      tenTo = clamp(d / slack, 0, 1);
+      p = r.p; strain = r.strain;
+      if(p > torn){
+        const before = Math.floor(torn);
+        torn = p;
+        if(Math.floor(torn) > before && torn < nb && t - lastBreak > 35){
+          lastBreak = t;
+          tkHaptic(6);
+          if(tkSoundOn()) tkTearSound([{ t0: 0, t1: tkRand(18, 34) }]);
+        }
+      }
+      if(torn >= nb){
+        // thrown with the speed of the last few moves
+        const a = trail[0], z = trail[trail.length - 1], dt = Math.max(16, z[0] - a[0]);
+        release(t, { x: clamp(((z[1] - a[1]) / dt) * 180, 18 * sc, 150 * sc), y: clamp(((z[2] - a[2]) / dt) * 180, -30 * sc, 150 * sc) });
+        layer.classList.remove('tk-grabbing');
+      }
+    });
+    const letGo = (e, tap) => {
+      if(!grab || e.pointerId !== grab.id || done) return;
+      if(tap && !grab.moved && (mode === 'wait' || mode === 'settle')) startAuto(now());
+      else if(mode === 'drag'){
+        // let go partway: the stub settles where the tear left it, and tears itself after a while
+        const t = now();
+        mode = 'settle'; settle = { t, p: Math.min(nb, p + 0.3 * strain), ten }; strain = 0; autoAt = t + wait;
+      }
+      layer.classList.remove('tk-grabbing');
+      grab = null;
+    };
+    layer.addEventListener('pointerup', (e) => letGo(e, true));
+    layer.addEventListener('pointercancel', (e) => letGo(e, false));
+
     const frame = () => {
       if(done) return;
-      const t = performance.now() - start;
+      const t = now(), dt = t - lastT;
+      lastT = t;
       // 1. Presentation: up from below, a little past its spot, then settled with a tilt
-      const u = Math.min(1, t / 300), rise = tkEaseOutBack(u);
-      let tkX = 0;
-      // 2. Tension: the stub lifts and the ticket leans toward the tearing hand, slow at first
-      const ten = Math.min(1, Math.max(0, (t - 300) / 200)) ** 3;
-      if(t >= 300) tkX = plan.pull * sc * ten;
-      if(t >= tR) tkX = plan.pull * sc * Math.exp(-(t - tR) / 60);
-      // 3. The rip: in bursts, each torn bridge showing its fibers
-      const p = tkProgress(plan.segs, t), frac = p / nb;
-      const stretch = t < 500 ? ten : Math.max(0, 1 - frac * 1.6);
+      const rise = tkEaseOutBack(Math.min(1, t / 300));
+      if((mode === 'wait' || mode === 'settle') && t >= autoAt) startAuto(autoAt);
+      // 2. Waiting for a hand: the stub gives a little tug now and then (and eases out of it when grabbed)
+      let nudge = 0;
+      if(mode === 'wait' && !grab) for(const n0 of [700, 1800]){ const u = (t - n0) / 420; if(u > 0 && u < 1) nudge = Math.sin(Math.PI * u) ** 2; }
+      tug += (nudge - tug) * Math.min(1, dt / 50);
+      if(mode === 'wait'){
+        ten = 0.35 * tug;
+      } else if(mode === 'drag'){
+        ten += (tenTo - ten) * Math.min(1, dt / 45);
+      } else if(mode === 'settle'){
+        const u = tkEaseOutCubic(Math.min(1, (t - settle.t) / 260));
+        p = settle.p + (torn - settle.p) * u;
+        ten = settle.ten * (1 - u);
+      } else if(mode === 'auto'){
+        // 3. The rip by itself: in bursts, each torn bridge showing its fibers
+        ten = run.tense ? Math.max(run.ten0 * (1 - (t - run.t0) / 200), clamp((t - run.t0) / 200, 0, 1) ** 3) : run.ten0 + (1 - run.ten0) * clamp((t - run.t0) / 120, 0, 1);
+        p = tkProgress(run.segs, t);
+        torn = Math.max(torn, p);
+        if(t >= run.ripEnd) release(t, null);
+      }
+      const free = mode === 'free', frac = p / nb;
+      // the ticket leans toward the tearing hand, and snaps back when the stub lets go
+      const tkX = free ? feel.pull * sc * Math.exp(-(t - tR) / 60) : feel.pull * sc * ten;
+      const stretch = free ? 0 : Math.max(ten * (1 - frac * 1.6), strain * 0.8);
       if(Math.abs(stretch - lastStretch) > 0.02){
         lastStretch = stretch;
         const o = tkOutlines(G, stretch);
         papers[0].style.clipPath = o.stub;
         papers[1].style.clipPath = o.main;
       }
-      const shown = Math.floor(p + 0.4);
+      const shown = Math.floor(torn + 0.4);
       if(shown !== lastShown){ lastShown = shown; showEdges(shown); }
-      const exit = Math.min(1, Math.max(0, (t - exitAt) / exitLen));
+      const exitAt = tR + flight + hold, exit = clamp((t - exitAt) / exitLen, 0, 1);
       tk.style.opacity = String(Math.min(1, t / 120) * (1 - exit));
-      tk.style.transform = `translate(${tkX.toFixed(2)}px, ${(Y0 * (1 - rise) + 14 * exit).toFixed(2)}px) rotate(${(-9 + (plan.tilt + 9) * rise).toFixed(3)}deg)`;
-      tk.style.setProperty('--crease', (t < 500 ? ten : 1 - frac).toFixed(3));
+      tk.style.transform = `translate(${tkX.toFixed(2)}px, ${(Y0 * (1 - rise) + 14 * exit).toFixed(2)}px) rotate(${(-9 + (feel.tilt + 9) * rise).toFixed(3)}deg)`;
+      tk.style.setProperty('--crease', (free ? 0 : ten * (1 - frac)).toFixed(3));
       layer.style.setProperty('--dim', (0.22 * Math.min(1, t / 250) * (1 - exit)).toFixed(3));
+      hint.classList.toggle('tk-hint-on', (mode === 'wait' || mode === 'settle') && t > 650);
       // The stub: hinged at the tear's tip as it runs down, then free
-      const a0 = 1.2 * ten; // the lift shows in the stub's deeper shadow
-      if(t < tR){
-        const angle = a0 + (plan.angle - 1.2) * frac ** 0.85;
+      if(!free){
+        const angle = 1.2 * ten + (feel.angle - 1.2) * (Math.min(nb, p + 0.3 * strain) / nb) ** 0.85 + 2.2 * tug; // strain: the paper stretches a little before it gives
         stubPart.style.transform = pivot(G.seam, H * frac, angle);
-        stubPart.style.setProperty('--lift', ten.toFixed(3));
+        stubPart.style.setProperty('--lift', ten.toFixed(3)); // the lift shows in the stub's deeper shadow
       } else {
-        // 4. Release and flight: a gentle arc out and down, turning and shrinking as it goes
+        // 4. Release and flight: out and down (thrown the way the hand went), turning and shrinking as it goes
         const f = Math.min(1, (t - tR) / flight), fe = tkEaseOutCubic(f);
-        const dx = 34 * sc * fe, dy = -24 * sc * 4 * f * (1 - f) + 140 * sc * f * f;
-        stubPart.style.transform = `translate(${dx.toFixed(2)}px, ${dy.toFixed(2)}px) ${pivot(G.seam, H, plan.angle)} ${pivot(cx, cy, 22 * fe)} translate(${cx}px, ${cy}px) scale(${(1 - 0.2 * fe).toFixed(3)}) translate(${-cx}px, ${-cy}px)`;
+        const dx = (toss ? toss.x : 34 * sc) * fe, dy = (toss ? toss.y * fe : -24 * sc * 4 * f * (1 - f)) + 140 * sc * f * f;
+        stubPart.style.transform = `translate(${dx.toFixed(2)}px, ${dy.toFixed(2)}px) ${pivot(G.seam, H, feel.angle)} ${pivot(cx, cy, 22 * fe)} translate(${cx}px, ${cy}px) scale(${(1 - 0.2 * fe).toFixed(3)}) translate(${-cx}px, ${-cy}px)`;
         stubPart.style.opacity = String(f < 0.45 ? 1 : Math.max(0, 1 - (f - 0.45) / 0.55));
         // The ticket jerks back as the stub lets go, then springs to rest in a few shrinking swings
         const s = t - tR, snap = Math.min(1, s / 25);
-        const x = -plan.jerk * sc * (s < 25 ? snap : Math.exp(-(s - 25) / 110) * Math.cos((2 * Math.PI * (s - 25)) / 170));
+        const x = -feel.jerk * sc * (s < 25 ? snap : Math.exp(-(s - 25) / 110) * Math.cos((2 * Math.PI * (s - 25)) / 170));
         const wob = 1.3 * Math.exp(-s / 120) * Math.sin((2 * Math.PI * s) / 190);
         mainPart.style.transform = `translate(${x.toFixed(2)}px, 0) ${pivot(G.seam / 2, H / 2, wob)}`;
         // 5. Aftermath: paper specks shake loose from the tear and fall
         if(!specks.length){
           for(let i = 0; i < 12; i++){
             const el = document.createElement('i');
-            el.className = 'tk-speck';
+            el.className = i % 2 ? 'tk-speck tk-speck-red' : 'tk-speck';
             const size = tkRand(2, 4.2) * sc;
             el.style.width = `${size.toFixed(1)}px`;
             el.style.height = `${(size * tkRand(0.5, 1)).toFixed(1)}px`;

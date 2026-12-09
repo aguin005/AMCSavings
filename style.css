@@ -1360,78 +1360,129 @@
     .marquee::before, .marquee::after{box-shadow:0 0 6px 1px rgba(228,0,43,0.35), -20px 0 0 0 var(--red), 20px 0 0 0 var(--red);}
   }
 
-  /* The ticket tear: a cream paper ticket over the page (app.js moves it). Both halves print the same face,
-     each clipped to its side of the perforation, so the tear lines up wherever it runs. */
-  .tk-layer{position:fixed; inset:0; z-index:300; display:grid; place-items:center; padding-bottom:8vh; background:rgba(24,12,6,var(--dim, 0)); -webkit-tap-highlight-color:transparent; touch-action:none;}
+  /* The ticket tear: a ticket over the page (app.js moves it). Both halves print the same face, each clipped
+     to its side of the perforation, so the tear lines up wherever it runs. White in light mode, dark in dark mode,
+     with a red stub in both. */
+  .tk-layer{
+    --tk-card:#FFFFFF;
+    --tk-ink:#141414;
+    --tk-ink-dim:#76767F;
+    --tk-rule:#E9E9EE;
+    --tk-rim:rgba(20,20,30,0.14);
+    --tk-fiber:rgba(255,255,255,0.95);
+    --tk-shadow:0.24;
+    position:fixed; inset:0; z-index:300; display:grid; place-items:center; padding-bottom:8vh;
+    background:rgba(10,10,14,var(--dim, 0));
+    -webkit-tap-highlight-color:transparent;
+    -webkit-touch-callout:none;
+    -webkit-user-select:none;
+    user-select:none;
+    touch-action:none;
+  }
+  :root[data-theme="dark"] .tk-layer{
+    --tk-card:#2B2D37;
+    --tk-ink:#F2EFEA;
+    --tk-ink-dim:#A3A3AE;
+    --tk-rule:rgba(255,255,255,0.1);
+    --tk-rim:rgba(255,255,255,0.32);
+    --tk-fiber:rgba(255,255,255,0.6);
+    --tk-shadow:0.55;
+  }
   .tk-layer.tk-still{--dim:0.18; animation:tkFade 1.5s ease both;}
   .tk-layer.tk-out{opacity:0; transition:opacity 0.17s ease;}
   @keyframes tkFade{0%{opacity:0;} 12%, 88%{opacity:1;} 100%{opacity:0;}}
   .tk{position:relative; opacity:0; will-change:transform, opacity;}
   .tk-still .tk{opacity:1;}
+  .tk-layer:not(.tk-still) .tk{cursor:grab;}
+  .tk-layer.tk-grabbing, .tk-layer.tk-grabbing .tk{cursor:grabbing;}
+  /* Under the ticket while it waits for a hand */
+  .tk-hint{
+    position:absolute;
+    left:50%;
+    top:calc(100% + var(--sc) * 18px);
+    transform:translate(-50%, 4px);
+    padding:7px 14px;
+    border-radius:999px;
+    background:rgba(20,20,26,0.78);
+    color:#FFFFFF;
+    font-family:'Public Sans', sans-serif;
+    font-size:13px;
+    font-weight:600;
+    white-space:nowrap;
+    pointer-events:none;
+    opacity:0;
+    transition:opacity 0.25s ease, transform 0.25s ease;
+  }
+  .tk-hint.tk-hint-on{opacity:1; transform:translate(-50%, 0);}
+  :root[data-theme="dark"] .tk-hint{background:rgba(242,239,234,0.92); color:#141414;}
   .tk-part{
     position:absolute;
     inset:0;
     transform-origin:0 0;
     will-change:transform;
-    filter:drop-shadow(0 calc(var(--sc) * (7px + 5px * var(--lift, 0))) calc(var(--sc) * (9px + 4px * var(--lift, 0))) rgba(45,25,10,calc(0.3 + 0.1 * var(--lift, 0)))) drop-shadow(0 1px 1px rgba(45,25,10,0.3));
+    filter:drop-shadow(0 calc(var(--sc) * (8px + 5px * var(--lift, 0))) calc(var(--sc) * (12px + 4px * var(--lift, 0))) rgba(0,0,0,calc(var(--tk-shadow) + 0.08 * var(--lift, 0)))) drop-shadow(0 1px 1.5px rgba(0,0,0,0.18));
   }
   .tk-main-part{z-index:1;} /* the stub tucks under the ticket while it tears */
-  .tk-paper{
-    position:absolute;
-    inset:0;
-    background-color:#EEDDB2;
-    background-image:
-      var(--tk-grain, none),
-      radial-gradient(120% 150% at 32% 28%, rgba(255,250,232,0.8), rgba(255,250,232,0) 62%),
-      linear-gradient(168deg, rgba(190,140,60,0) 50%, rgba(190,140,60,0.24));
-    background-size:120px 120px, 100% 100%, 100% 100%;
-  }
-  .tk-face{position:absolute; inset:0;}
-  .tk-crease{position:absolute; top:0; bottom:0; width:calc(var(--sc) * 12px); margin-left:calc(var(--sc) * -6px); background:linear-gradient(90deg, transparent, rgba(80,45,15,0.5), transparent); opacity:var(--crease, 0);}
-  .tk-ink{
-    position:absolute;
-    inset:0;
-    color:#6A2616;
-    -webkit-mask-image:var(--tk-wear, none);
-    mask-image:var(--tk-wear, none);
-    -webkit-mask-size:96px 96px;
-    mask-size:96px 96px;
-  }
-  .tk-border{position:absolute; inset:calc(var(--sc) * 11px); border:1.5px solid rgba(106,38,22,0.42); border-radius:3px;}
-  .tk-border::after{content:""; position:absolute; inset:3px; border:1px solid rgba(106,38,22,0.22); border-radius:2px;}
+  .tk-paper{position:absolute; inset:0; background:var(--tk-card) linear-gradient(180deg, rgba(255,255,255,0.06), rgba(255,255,255,0) 45%);}
+  .tk-face{position:absolute; inset:0; color:var(--tk-ink); font-family:'Public Sans', sans-serif;}
+  .tk-stubbg{position:absolute; top:0; bottom:0; right:0; background:linear-gradient(155deg, #F31A42, #DB002A 55%, #B80022);}
+  .tk-stubbg::after{content:""; position:absolute; inset:0; background:radial-gradient(90% 60% at 80% 0%, rgba(255,255,255,0.16), rgba(255,255,255,0) 70%);}
+  .tk-crease{position:absolute; top:0; bottom:0; width:calc(var(--sc) * 10px); margin-left:calc(var(--sc) * -5px); background:linear-gradient(90deg, transparent, rgba(0,0,0,0.3), transparent); opacity:var(--crease, 0);}
   .tk-print{
     position:absolute;
     top:0; bottom:0; left:0;
     display:flex;
     flex-direction:column;
     justify-content:space-between;
-    padding:calc(var(--sc) * 20px) calc(var(--sc) * 16px) calc(var(--sc) * 19px) calc(var(--sc) * 22px);
+    padding:calc(var(--sc) * 14px) calc(var(--sc) * 18px) calc(var(--sc) * 13px) calc(var(--sc) * 14px);
   }
-  .tk-top, .tk-meta{display:flex; justify-content:space-between; gap:8px; font-family:'IBM Plex Mono', monospace; font-weight:600; text-transform:uppercase;}
-  .tk-top{font-size:calc(var(--sc) * 9px); letter-spacing:0.22em; opacity:0.8;}
+  .tk-head{display:flex; gap:calc(var(--sc) * 12px); min-height:0;}
+  .tk-poster{
+    position:relative;
+    flex:none;
+    display:grid;
+    place-items:center;
+    width:calc(var(--sc) * 58px);
+    height:calc(var(--sc) * 87px);
+    border-radius:calc(var(--sc) * 8px);
+    overflow:hidden;
+    background:linear-gradient(150deg, #E4002B, #5C0A1C);
+    color:rgba(255,255,255,0.92);
+    font-family:'Archivo Black', sans-serif;
+    font-size:calc(var(--sc) * 18px);
+    box-shadow:0 0 0 0.5px rgba(0,0,0,0.12), 0 calc(var(--sc) * 3px) calc(var(--sc) * 8px) rgba(0,0,0,0.18);
+  }
+  .tk-poster img{position:absolute; inset:0; width:100%; height:100%; object-fit:cover;}
+  .tk-headtext{min-width:0; display:flex; flex-direction:column; gap:calc(var(--sc) * 4px); padding-top:calc(var(--sc) * 2px);}
+  .tk-kicker{font-size:calc(var(--sc) * 8.5px); font-weight:700; letter-spacing:0.18em; text-transform:uppercase; color:#E4002B;}
+  :root[data-theme="dark"] .tk-kicker{color:#FF4D61;}
   .tk-title{
     display:-webkit-box;
-    -webkit-line-clamp:2;
+    -webkit-line-clamp:3;
     -webkit-box-orient:vertical;
     overflow:hidden;
     font-family:'Archivo Black', sans-serif;
-    font-size:calc(var(--sc) * 19px);
-    line-height:1.05;
-    text-transform:uppercase;
+    font-size:calc(var(--sc) * 16px);
+    line-height:1.1;
     overflow-wrap:anywhere;
   }
-  .tk-meta{font-size:calc(var(--sc) * 10px); letter-spacing:0.06em;}
-  .tk-place{margin-top:calc(var(--sc) * -8px); font-family:'IBM Plex Mono', monospace; font-size:calc(var(--sc) * 9px); letter-spacing:0.08em; text-transform:uppercase; opacity:0.75; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
-  .tk-stubprint{position:absolute; top:0; bottom:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:calc(var(--sc) * 3px); padding:0 calc(var(--sc) * 14px); text-align:center;}
-  .tk-label, .tk-seat, .tk-price{font-family:'IBM Plex Mono', monospace; font-weight:600; text-transform:uppercase; letter-spacing:0.12em;}
-  .tk-label{font-size:calc(var(--sc) * 8px); opacity:0.8;}
-  .tk-no{font-family:'Archivo Black', sans-serif; font-size:calc(var(--sc) * 30px); line-height:1;}
-  .tk-seat{font-size:calc(var(--sc) * 9.5px);}
-  .tk-price{font-size:calc(var(--sc) * 9px); opacity:0.75;}
+  .tk-place{font-size:calc(var(--sc) * 10px); font-weight:500; color:var(--tk-ink-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .tk-fields{display:flex; justify-content:space-between; gap:calc(var(--sc) * 8px); padding-top:calc(var(--sc) * 9px); border-top:1px solid var(--tk-rule);}
+  .tk-field{display:flex; flex-direction:column; gap:calc(var(--sc) * 2px); min-width:0;}
+  .tk-field span{font-size:calc(var(--sc) * 7.5px); font-weight:600; letter-spacing:0.16em; text-transform:uppercase; color:var(--tk-ink-dim);}
+  .tk-field b{font-size:calc(var(--sc) * 11.5px); font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap;}
+  .tk-stubprint{position:absolute; top:0; bottom:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:calc(var(--sc) * 3px); padding:0 calc(var(--sc) * 13px); text-align:center; color:#FFFFFF;}
+  .tk-label{font-size:calc(var(--sc) * 7.5px); font-weight:700; letter-spacing:0.24em; text-transform:uppercase; opacity:0.78;}
+  .tk-no{font-family:'Archivo Black', sans-serif; font-size:calc(var(--sc) * 28px); line-height:1;}
+  .tk-seat{font-size:calc(var(--sc) * 9px); font-weight:700; letter-spacing:0.12em; text-transform:uppercase; white-space:nowrap;}
+  .tk-barcode{display:block; width:100%; height:calc(var(--sc) * 22px); margin-top:calc(var(--sc) * 9px); fill:#FFFFFF; opacity:0.92;}
   .tk-edge{position:absolute; inset:0; overflow:visible; pointer-events:none;}
-  .tk-edge polyline{fill:none; stroke:rgba(255,253,244,0.92); stroke-width:calc(var(--sc) * 1.2px); stroke-linejoin:round;}
-  .tk-edge line{stroke:rgba(255,253,244,0.85); stroke-width:calc(var(--sc) * 0.6px); stroke-linecap:round;}
-  .tk-speck{position:absolute; left:0; top:0; z-index:2; border-radius:1px; background:#FBF4E2; box-shadow:0 0 0 0.6px rgba(140,95,45,0.55), 0 1px 2px rgba(60,35,15,0.3);}
+  .tk-edge polyline{fill:none; stroke:var(--tk-rim); stroke-width:calc(var(--sc) * 1.2px); stroke-linejoin:round;}
+  .tk-edge line{stroke:var(--tk-fiber); stroke-width:calc(var(--sc) * 0.6px); stroke-linecap:round;}
+  .tk-stub-part .tk-edge polyline{stroke:rgba(255,255,255,0.9);} /* the white core of the paper under the red */
+  .tk-stub-part .tk-edge line{stroke:rgba(255,255,255,0.85);}
+  .tk-speck{position:absolute; left:0; top:0; z-index:2; border-radius:1px; background:#FFFFFF; box-shadow:0 0 0 0.6px rgba(0,0,0,0.16), 0 1px 2px rgba(0,0,0,0.25);}
+  .tk-speck-red{background:#E4002B; box-shadow:0 1px 2px rgba(0,0,0,0.25);}
   .tk-still .tk-part{transition:transform 0.12s ease-out;}
 
   /* Wrapped: the header button, a small piece of the Wrapped landscape. Always dark, in either theme:
