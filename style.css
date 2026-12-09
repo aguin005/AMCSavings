@@ -51,7 +51,7 @@
     color:var(--ink);
     font-family:'Public Sans', sans-serif;
     min-height:100vh;
-    padding:0 0 80px;
+    padding:0 env(safe-area-inset-right) 80px env(safe-area-inset-left); /* clear of a sideways phone's camera */
     transition:background-color 0.2s ease, color 0.2s ease;
   }
   a{color:var(--red);}
@@ -266,7 +266,7 @@
   /* Settings button + dropdown */
   .settings-btn{
     position:fixed;
-    top:20px; right:20px;
+    top:20px; right:calc(20px + env(safe-area-inset-right));
     width:40px; height:40px;
     background:var(--surface);
     border:1px solid var(--line);
@@ -293,7 +293,7 @@
   @media (hover:hover){ .settings-btn:hover span{background:var(--red);} }
   .settings-dropdown{
     position:fixed;
-    top:68px; right:20px;
+    top:68px; right:calc(20px + env(safe-area-inset-right));
     width:300px;
     max-width:calc(100vw - 40px);
     background:var(--surface);
@@ -934,7 +934,7 @@
   /* Undo bar after removing a ticket stub */
   .undo-toast{
     position:fixed;
-    left:50%; bottom:16px;
+    left:50%; bottom:calc(16px + env(safe-area-inset-bottom));
     transform:translateX(-50%);
     z-index:95;
     display:flex;
@@ -1159,6 +1159,23 @@
   @media (hover:hover){ .time-clear:hover{color:var(--red);} }
   .time-done{padding:8px 16px; background:var(--red); color:#FFFFFF; font-size:13px;}
   @media (hover:hover){ .time-done:hover{background:var(--red-dark);} }
+  /* Convenience fee picker: the showtime panel's look, with a row for any other amount */
+  .fee-grid{grid-template-columns:repeat(4, minmax(0,1fr));}
+  .fee-other{
+    display:flex;
+    align-items:center;
+    gap:6px;
+    margin-bottom:12px;
+    padding:0 10px;
+    background:var(--surface-2);
+    border:1px solid var(--line);
+    border-radius:6px;
+    font-family:'IBM Plex Mono', monospace;
+    font-weight:600;
+    color:var(--ink-dim);
+  }
+  .fee-other:focus-within{border-color:var(--red);}
+  .fee-other input{flex:1; min-width:0; padding:9px 0; background:none; border:0; outline:0; font-family:'IBM Plex Mono', monospace; font-weight:600; color:var(--ink);}
   @media (max-width:340px){
     .time-icon{display:none;} /* room for "12:55 PM" on 320px-wide screens */
   }
@@ -1358,6 +1375,66 @@
   @media (max-width: 359px){
     #boxOfficePanel > .row-2{grid-template-columns:minmax(0,1fr); gap:0;} /* Date seen and Showtime each get a full row */
     .marquee::before, .marquee::after{box-shadow:0 0 6px 1px rgba(228,0,43,0.35), -20px 0 0 0 var(--red), 20px 0 0 0 var(--red);}
+  }
+
+  /* Tabs: on a phone the page is split into Home, Savings, Stats and Stubs, switched from a bar at the bottom
+     (app.js marks the panels outside the open tab with .tab-off). Wider screens show every panel at once. */
+  :root{--tabbar-bg:rgba(255,255,255,0.84);}
+  :root[data-theme="dark"]{--tabbar-bg:rgba(30,32,40,0.84);}
+  .tabbar, .tab-head{display:none;}
+  @media (max-width: 800px){
+    .tab-off{display:none !important;}
+    /* The panels leave their two columns, so the Savings tab can put its chart above the plan */
+    .left-col, .right-col{display:contents;}
+    .wrap{grid-template-columns:minmax(0, 1fr);} /* as the columns did, never let a wide chart widen the page */
+    .wrap .panel + .panel{margin-top:0;}
+    #savingsPanel{order:1;}
+    #subPanel{order:2;}
+    body{padding-bottom:calc(84px + env(safe-area-inset-bottom));}
+    body[data-active-tab]:not([data-active-tab="home"]) .tab-head{display:block;}
+    .tab-head{padding:16px 16px 0;}
+    .tab-head-eyebrow{font-family:'IBM Plex Mono', monospace; font-size:11px; letter-spacing:0.14em; text-transform:uppercase; color:var(--red);}
+    .tab-head-title{margin-top:2px; font-family:'Archivo Black', sans-serif; font-size:30px; line-height:1.1; color:var(--ink);}
+    .tabbar{
+      display:flex;
+      position:fixed;
+      left:0; right:0; bottom:0;
+      z-index:90;
+      padding:6px calc(8px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left));
+      background:var(--tabbar-bg);
+      -webkit-backdrop-filter:saturate(1.8) blur(20px);
+      backdrop-filter:saturate(1.8) blur(20px);
+      border-top:1px solid var(--line);
+    }
+    .tab-btn{
+      flex:1;
+      display:flex;
+      flex-direction:column;
+      align-items:center;
+      gap:3px;
+      min-height:50px;
+      padding:5px 0 3px;
+      background:none;
+      border-radius:10px;
+      color:var(--ink-dim);
+      font-size:11px;
+      font-weight:600;
+      -webkit-tap-highlight-color:transparent;
+    }
+    .tab-btn svg{width:25px; height:25px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round;}
+    .tab-btn[aria-current="page"]{color:var(--red);}
+    .tab-btn[aria-current="page"] svg{stroke-width:2.2;}
+    :root[data-theme="dark"] .tab-btn[aria-current="page"]{color:var(--red-dark);}
+    /* Toasts, lists and pop-up panels stay above the bar */
+    .undo-toast{bottom:calc(76px + env(safe-area-inset-bottom));}
+    .time-panel, .bar-detail{scroll-margin-bottom:calc(84px + env(safe-area-inset-bottom));}
+    /* The Home tab ends just under the form, so the showtime and fee panels open upward, over the fields above */
+    .time-panel{top:auto; bottom:calc(100% + 4px); scroll-margin-top:12px;}
+    /* The Stubs tab is already titled Ticket Stubs */
+    #stubsPanel > h2{display:none;}
+  }
+  @media (max-width: 560px){
+    .tab-head{padding:18px 68px 0 16px;} /* beside the menu button */
   }
 
   /* The ticket tear: a ticket over the page (app.js moves it). Both halves print the same face, each clipped
@@ -1576,6 +1653,7 @@
     display:flex;
     align-items:center;
     justify-content:center;
+    padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
     background:rgba(4,4,6,0.9);
     touch-action:none; /* a swipe on the story never scrolls the page behind it on iPhone */
     overscroll-behavior:contain;
@@ -1586,9 +1664,9 @@
     --wr-c1:#FF2D55; --wr-c2:#FF7A1A; --wr-c3:#FFE04D;
     position:relative;
     isolation:isolate;
-    width:min(430px, 100vw);
-    height:min(880px, 100vh);
-    height:min(880px, 100dvh);
+    width:min(430px, calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right)));
+    height:min(880px, calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+    height:min(880px, calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
     border-radius:18px;
     overflow:hidden;
     background:var(--wr-bg);
@@ -1935,7 +2013,12 @@
 
   @media (max-width: 560px){
     .wrapped{background:var(--wr-bg, #07070A);}
-    .wr-story{width:100vw; height:100vh; height:100dvh; border-radius:0;}
+    .wr-story{
+      width:calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right));
+      height:calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+      height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+      border-radius:0;
+    }
   }
   @media (max-height: 680px){
     /* Short screens and sideways phones: tighter slides so nothing falls off the bottom */

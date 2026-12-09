@@ -2,7 +2,7 @@
   // The page and this script are cached separately, so right after an update a browser can pair
   // an old cached page with this script. Reload once to get the matching page rather than run
   // against markup this script doesn't know. Keep BUILD equal to data-build in index.html.
-  const BUILD = '15';
+  const BUILD = '16';
   try {
     if(document.documentElement.getAttribute('data-build') !== BUILD){
       // A reload has just re-checked the page with the server, so another one can't help
@@ -715,7 +715,7 @@
       if(!isOpen()) return;
       const vv = window.visualViewport;
       const viewTop = vv ? vv.offsetTop : 0;
-      const viewBottom = viewTop + (vv ? vv.height : window.innerHeight);
+      const viewBottom = Math.min(viewTop + (vv ? vv.height : window.innerHeight), tabbarTop()); // above the tab bar
       if(scrollPage){
         const t = trigger.getBoundingClientRect();
         const overflow = t.bottom + 4 + Math.min(list.scrollHeight, LIST_MAX) + 12 - viewBottom;
@@ -965,6 +965,140 @@
     if(timeIsOpen() && !e.target.closest('#timePanel, #movieTimeBtn')) closeTimePanel(false);
   });
   setShowtime($('movieTime').value); // in case the browser restored the hidden field on a reload
+
+  // Convenience fee picker: your usual fees and some common amounts as chips, or any other amount, written into
+  // the hidden #movieFee as dollars ("1.99"), or left empty for no fee
+  const FEE_COMMON = [1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 3];
+  // (an older cached page has a plain number box instead: then only its value is set)
+  const feeIsOpen = () => !!$('feePanel') && $('feePanel').classList.contains('open');
+  const feeKey = (n) => (Math.round(Number(n) * 100) / 100).toFixed(2);
+  function setFee(value){
+    const n = Number(value);
+    const v = value === '' || value === null || value === undefined || !isFinite(n) || n <= 0 ? '' : feeKey(n);
+    $('movieFee').value = v;
+    if(!$('movieFeeText')) return;
+    $('movieFeeText').textContent = v ? fmtMoney(Number(v)) : 'Pick a fee';
+    $('movieFeeText').classList.toggle('time-placeholder', !v);
+    syncFeePanel();
+  }
+  function syncFeePanel(){
+    const v = $('movieFee').value;
+    if($('feePanel')) $('feePanel').querySelectorAll('[data-fee]').forEach(b => setPressed(b, v !== '' && b.dataset.fee === v));
+  }
+  function openFeePanel(){
+    // Usual fees: the 4 you've logged most (ties go to the most recently used), cheapest first
+    const stats = {};
+    loadMovies().forEach(m => {
+      if(!(Number(m.fee) > 0)) return;
+      const k = feeKey(m.fee), s = stats[k] || (stats[k] = { count: 0, last: '' });
+      s.count += 1;
+      if((m.date || '') > s.last) s.last = m.date || '';
+    });
+    const usual = Object.keys(stats)
+      .sort((a, b) => stats[b].count - stats[a].count || stats[b].last.localeCompare(stats[a].last))
+      .slice(0, 4)
+      .sort((a, b) => Number(a) - Number(b));
+    const chip = (k) => `<button type="button" class="time-chip" data-fee="${k}">${fmtMoney(Number(k))}</button>`;
+    const v = $('movieFee').value;
+    const panel = $('feePanel');
+    panel.innerHTML = `
+      ${usual.length ? `<div class="time-head" id="feeUsualHead">Your usual fees</div>
+        <div class="time-usual" role="group" aria-labelledby="feeUsualHead">${usual.map(chip).join('')}</div>` : ''}
+      <div class="time-head" id="feeCommonHead">Common fees</div>
+      <div class="time-grid fee-grid" role="group" aria-labelledby="feeCommonHead">${FEE_COMMON.map(n => chip(feeKey(n))).join('')}</div>
+      <label class="time-head" for="feeOther">Other amount</label>
+      <div class="fee-other">
+        <span aria-hidden="true">$</span>
+        <input type="number" id="feeOther" placeholder="0.00" step="0.01" min="0" inputmode="decimal" autocomplete="off"
+          value="${v && !usual.includes(v) && !FEE_COMMON.map(feeKey).includes(v) ? v : ''}">
+      </div>
+      <div class="time-foot">
+        <button type="button" class="time-clear" data-action="clear">No fee</button>
+        <button type="button" class="time-done" data-action="done">Done</button>
+      </div>`;
+    panel.classList.add('open');
+    $('movieFeeBtn').setAttribute('aria-expanded', 'true');
+    syncFeePanel();
+    panel.scrollIntoView({ block: 'nearest' });
+    (panel.querySelector('[data-fee].selected') || panel.querySelector('[data-fee]')).focus({ preventScroll: true });
+  }
+  function closeFeePanel(returnFocus){
+    if(!feeIsOpen()) return;
+    $('feePanel').classList.remove('open');
+    $('movieFeeBtn').setAttribute('aria-expanded', 'false');
+    if(returnFocus) $('movieFeeBtn').focus();
+  }
+  if($('movieFeeBtn') && $('feePanel')){
+    $('movieFeeBtn').addEventListener('click', () => feeIsOpen() ? closeFeePanel(true) : openFeePanel());
+    $('feePanel').addEventListener('click', (e) => {
+      const btn = e.target.closest('button');
+      if(!btn) return;
+      if(btn.dataset.fee){
+        setFee(btn.dataset.fee);
+        closeFeePanel(true);
+      } else if(btn.dataset.action === 'clear'){
+        setFee('');
+        closeFeePanel(true);
+      } else if(btn.dataset.action === 'done'){
+        closeFeePanel(true);
+      }
+    });
+    // Typing another amount sets it as you go; Enter or Done puts the panel away
+    $('feePanel').addEventListener('input', (e) => {
+      if(e.target.id !== 'feeOther') return;
+      const n = parseFloat(e.target.value);
+      setFee(n > 0 ? n : '');
+    });
+    $('feePanel').addEventListener('keydown', (e) => {
+      if(e.target.id === 'feeOther' && e.key === 'Enter'){ e.preventDefault(); closeFeePanel(true); }
+    });
+    [$('feePanel'), $('movieFeeBtn')].forEach(el => el.addEventListener('keydown', (e) => {
+      if(e.key === 'Escape' && feeIsOpen()){ e.preventDefault(); closeFeePanel(true); }
+    }));
+    ['pointerdown', 'click'].forEach(type => document.addEventListener(type, (e) => {
+      if(feeIsOpen() && !e.target.closest('#feePanel, #movieFeeBtn')) closeFeePanel(false);
+    }));
+    document.addEventListener('focusin', (e) => {
+      if(feeIsOpen() && !e.target.closest('#feePanel, #movieFeeBtn')) closeFeePanel(false);
+    });
+    setFee($('movieFee').value); // in case the browser restored the hidden field on a reload
+  }
+
+  // ===== Tabs: on a phone the page is split into Home, Savings, Stats and Stubs, with a tab bar at the bottom =====
+  // Each tab keeps its own scroll position, and tapping the open tab again goes back to its top. A reload stays on
+  // the same tab; a new visit starts on Home. Wider screens show every panel at once, and the bar never shows.
+  const TAB_TITLES = { home: 'Home', savings: 'Savings', stats: 'Stats', stubs: 'Ticket Stubs' };
+  const SS_TAB = 'alist_ledger_tab';
+  const tabsOn = window.matchMedia('(max-width: 800px)');
+  const tabScroll = {};
+  let currentTab = 'home';
+  function showTab(id, opts = {}){
+    if(!TAB_TITLES[id]) id = 'home';
+    const prev = currentTab, moving = tabsOn.matches && prev !== id;
+    if(moving) tabScroll[prev] = window.scrollY;
+    currentTab = id;
+    document.body.dataset.activeTab = id;
+    document.querySelectorAll('[data-tab]').forEach(el => el.classList.toggle('tab-off', el.dataset.tab !== id));
+    document.querySelectorAll('[data-tab-btn]').forEach(b => {
+      if(b.dataset.tabBtn === id) b.setAttribute('aria-current', 'page');
+      else b.removeAttribute('aria-current');
+    });
+    if($('tabTitle')) $('tabTitle').textContent = TAB_TITLES[id];
+    try { sessionStorage.setItem(SS_TAB, id); } catch(e){ /* the tab just won't survive a reload */ }
+    if(moving && !opts.keepScroll) window.scrollTo(0, tabScroll[id] || 0);
+  }
+  document.querySelectorAll('[data-tab-btn]').forEach(b => b.addEventListener('click', () => {
+    if(b.dataset.tabBtn !== currentTab) showTab(b.dataset.tabBtn);
+    else window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }));
+  // Where the tab bar starts on screen, so lists and panels can stay above it
+  function tabbarTop(){
+    const bar = $('tabbar');
+    return bar && tabsOn.matches ? bar.getBoundingClientRect().top : Infinity;
+  }
+  let savedTab = null;
+  try { savedTab = sessionStorage.getItem(SS_TAB); } catch(e){ /* start on Home */ }
+  showTab(savedTab || 'home', { keepScroll: true });
 
   const MONTH_LABELS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
   const MONTH_NAMES = ['January','February','March','April','May','June','July','August','September','October','November','December'];
@@ -1505,7 +1639,7 @@
     // Render stubs, newest first
     const list = $('stubList');
     if(movies.length === 0){
-      list.innerHTML = '<div class="empty-state">No movies logged yet. Add your first ticket stub on the left.</div>';
+      list.innerHTML = '<div class="empty-state">No movies logged yet. Add your first ticket stub in the Box Office Window.</div>';
       return;
     }
     const watchedAt = (m) => `${m.date || ''} ${m.time || ''}`;
@@ -1618,7 +1752,8 @@
     setShowtime('');
     closeTimePanel(false);
     $('moviePrice').value = '';
-    $('movieFee').value = '';
+    setFee('');
+    closeFeePanel(false);
     $('seatRow').value = '';
     $('seatNumber').value = '';
     selectedMovie = null;
@@ -1639,7 +1774,7 @@
     syncDateBoxes();
     setShowtime(m.time || '');
     $('moviePrice').value = m.price || '';
-    $('movieFee').value = m.fee || '';
+    setFee(m.fee || '');
     $('movieTheater').value = m.theater || '';
     $('seatRow').value = m.seatRow || '';
     $('seatNumber').value = m.seatNumber || '';
@@ -1659,6 +1794,7 @@
     $('editBanner').style.display = 'flex';
     updateSubmitLabel();
     render();
+    showTab('home', { keepScroll: true }); // on a phone the form is on the Home tab
     $('boxOfficePanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
   function exitEdit(){
@@ -2177,7 +2313,7 @@
       return;
     }
     if(fee < 0){
-      showFormError('Enter a fee of 0 or more, or leave it blank.', $('movieFee'));
+      showFormError('Enter a fee of 0 or more, or leave it blank.', $('movieFeeBtn'));
       return;
     }
 
@@ -2230,7 +2366,7 @@
   });
 
   // Allow Enter key to submit movie form from any of its fields
-  ['movieTitle','movieTheater','movieDate','moviePrice','movieFee','seatRow','seatNumber'].forEach(id => {
+  ['movieTitle','movieTheater','movieDate','moviePrice','seatRow','seatNumber'].forEach(id => {
     $(id).addEventListener('keydown', (e) => {
       // An Enter that picked a search suggestion was already handled by the dropdown
       if(e.key === 'Enter' && !e.defaultPrevented){ e.preventDefault(); $('addMovieBtn').click(); }
