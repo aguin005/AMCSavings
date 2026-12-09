@@ -50,7 +50,7 @@ The icon appears on your Home Screen as **A-List**. iPad works the same way.
 ## Features
 
 ### Know if A-List pays off
-The big number at the top is what your movies would have cost at the box office, minus what you've paid for A-List. It turns green and climbs when you're ahead, and turns red when you're behind. Under it: movies logged, hours watched, ticket value and subscription paid.
+The big number on the cinema screen at the top is what your movies would have cost at the box office, minus what you've paid for A-List. It glows blue and climbs when you're ahead, and turns orange and falls when you're behind. Under it: movies logged, hours watched, ticket value and subscription paid.
 
 ### Log a movie in seconds
 Search any title to fill in its poster, director, runtime, genres and rating. Pick your theater from the ones you've been to, tap in the showtime, and type the seat straight from your ticket ("F12" works). Add the ticket price, then pick the convenience fee you skipped the same way as the showtime: your usual fees come first, then common amounts, or type any other amount. Tap **Add Ticket Stub** and the movie's ticket appears, with its poster, date, showtime and price. Drag its red stub down to tear it off yourself, tap the ticket to tear it at once, or leave it and it tears itself after a moment. There's an optional tearing sound you can turn on in the ☰ menu.
@@ -82,6 +82,7 @@ On a phone the app is split into four tabs along the bottom: **Home** (your savi
 
 ## What's new
 
+- **Cinema style:** a cleaner look built like a theater. Your savings glow on a curved screen, each panel is labeled like a sign over a theater door, the charts are blue with only the busiest bar labeled, the seat map lights up under a glowing screen, and every ticket stub is a real ticket with its poster, date, time, seat and a tear-off stub. Dark mode is the auditorium and light mode is the lobby.
 - **Liquid glass tab bar:** the tab bar floats over the page as glass, and you can slide its bubble from tab to tab.
 - **Tabs on iPhone:** Home, Savings, Stats and Stubs along the bottom, so you no longer scroll past every chart to reach the form.
 - **Pick the fee like the showtime:** tap your usual fee, a common amount, or type another one.
