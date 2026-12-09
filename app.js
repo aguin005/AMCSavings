@@ -2081,6 +2081,11 @@
       const dx = x - g.x, dy = y - g.y, r = 1 - (dx * dx + dy * dy) * g.k;
       if(r > 0) f += g.h * Math.sqrt(r); // a dome: the lines crowd together at its edge, like a globe
     }
+    const cn = s.cone;
+    if(cn){
+      const dx = x - cn.x, dy = y - cn.y, d = Math.sqrt(dx * dx + dy * dy);
+      if(d < cn.r) f += cn.h * (1 - d / cn.r); // a cone: evenly spaced rings
+    }
     return f;
   }
   // The color at a height (0 is the low ground, 1 the peaks), part way from the last slide's palette
@@ -2121,7 +2126,7 @@
   // squares), drawn with a soft glow. Morphs from the last slide's scene while mix goes from 0 to 1.
   function paintTerrain(g, T, from, to, mix, t, opts){
     const { W, H, step, nx, ny, F, segs } = T;
-    const U = wrUnit(W, H), q = 1.7 / U, sc = U / 400;
+    const U = opts.unit || wrUnit(W, H), q = 1.7 / U, sc = U / 400;
     const e = from ? wrEase(mix) : 1;
     const tilt = from ? from.tilt + (to.tilt - from.tilt) * e : to.tilt;
     const proj = wrProjector(W, H, tilt);
@@ -2743,6 +2748,7 @@
     document.documentElement.classList.remove('wrapped-open');
     terrainStop();
     wrapped = null;
+    btnLandRun();
     if($('wrappedBtn')) $('wrappedBtn').focus({ preventScroll: true });
   }
 
@@ -2921,6 +2927,61 @@
     if(!years.length) return;
     btn.dataset.year = years[0];
     $('wrappedBtnYear').textContent = years[0];
+    btnLandInit(btn);
+    btnLandRun();
+  }
+
+  // The button's landscape: a contour globe from the Wrapped story, its rings slowly flowing outward.
+  // It only moves while the button is on screen and Wrapped is closed, and holds still with Reduce Motion.
+  const btnLand = { btn: null, canvas: null, g: null, W: 0, H: 0, dpr: 1, grid: null, scene: null, raf: 0, last: 0, start: performance.now(), visible: true, still: false };
+  function btnLandInit(btn){
+    const L = btnLand;
+    if(L.btn) return;
+    const canvas = btn.querySelector('.wrapped-btn-land');
+    if(!canvas || !canvas.getContext) return; // an older cached page without the canvas
+    L.btn = btn;
+    L.canvas = canvas;
+    L.g = canvas.getContext('2d');
+    L.still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    btn.style.setProperty('--wr-grain', `url("${wrGrain().toDataURL()}")`);
+    if(window.IntersectionObserver) new IntersectionObserver((entries) => { L.visible = entries[entries.length - 1].isIntersecting; btnLandRun(); }).observe(btn);
+    if(window.ResizeObserver) new ResizeObserver(() => btnLandDraw(performance.now())).observe(btn);
+    document.addEventListener('visibilitychange', btnLandRun);
+  }
+  function btnLandDraw(now){
+    const L = btnLand;
+    if(!L.canvas) return;
+    const W = Math.round(L.canvas.clientWidth), H = Math.round(L.canvas.clientHeight);
+    if(!W || !H) return; // hidden
+    if(W !== L.W || H !== L.H){
+      L.dpr = Math.min(window.devicePixelRatio || 1, 2);
+      L.canvas.width = W * L.dpr;
+      L.canvas.height = H * L.dpr;
+      L.W = W;
+      L.H = H;
+      L.grid = wrGrid(W, H, 4);
+      const x = W - 70, y = H * 0.52;
+      L.scene = { tilt: 0, colors: WR_RGB.ember, hills: [], globe: null, cone: { x, y, h: 1.2, r: 170 }, glow: { x, y, r: 100 } };
+    }
+    const t = L.still ? 0 : (now - L.start) / 1000;
+    L.g.setTransform(L.dpr, 0, 0, L.dpr, 0, 0);
+    paintTerrain(L.g, L.grid, null, L.scene, 1, t, { phase: L.still ? 0 : WR_LEVEL_STEP * (1 - ((t / 6) % 1)), unit: 340 });
+  }
+  const btnLandMoving = () => !btnLand.still && btnLand.visible && !document.hidden && !btnLand.btn.hidden && !document.documentElement.classList.contains('wrapped-open');
+  function btnLandRun(){
+    const L = btnLand;
+    if(!L.btn) return;
+    if(L.still || !L.W) btnLandDraw(performance.now()); // one still frame
+    if(!L.raf && btnLandMoving()) L.raf = requestAnimationFrame(btnLandLoop);
+  }
+  function btnLandLoop(now){
+    const L = btnLand;
+    L.raf = 0;
+    if(!btnLandMoving()) return; // btnLandRun starts it again
+    L.raf = requestAnimationFrame(btnLandLoop);
+    if(now - L.last < 50) return; // 20 frames a second is plenty for a slow ripple
+    L.last = now;
+    btnLandDraw(now);
   }
   if($('wrappedBtn')) $('wrappedBtn').addEventListener('click', () => openWrapped(Number($('wrappedBtn').dataset.year)));
 

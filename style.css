@@ -1360,38 +1360,86 @@
     .marquee::before, .marquee::after{box-shadow:0 0 6px 1px rgba(228,0,43,0.35), -20px 0 0 0 var(--red), 20px 0 0 0 var(--red);}
   }
 
-  /* Wrapped: the header button */
+  /* Wrapped: the header button, a small piece of the Wrapped landscape. Always dark, in either theme:
+     a contour globe glows on the right (drawn by app.js), the words sit on the left. */
   .wrapped-btn{
-    display:inline-flex;
-    align-items:center;
-    gap:10px;
-    margin-top:28px;
-    padding:10px 20px 10px 10px;
-    border-radius:999px;
-    background:var(--ink);
-    color:var(--bg);
-    font-size:15px;
-    box-shadow:var(--shadow-md);
+    position:relative;
+    isolation:isolate;
+    overflow:hidden;
+    display:flex;
+    flex-direction:column;
+    align-items:flex-start;
+    justify-content:center;
+    gap:7px;
+    width:min(100%, 340px);
+    height:108px;
+    margin:28px auto 0;
+    padding:0 22px;
+    border-radius:20px;
+    background:#07070A;
+    color:#F7F4EE;
+    text-align:left;
+    box-shadow:0 14px 34px -12px rgba(255,61,40,0.6), 0 2px 6px rgba(0,0,0,0.2);
     transition:transform 0.15s ease, box-shadow 0.15s ease;
   }
   .wrapped-btn[hidden]{display:none;}
-  .wrapped-play{
-    position:relative;
-    width:28px; height:28px;
-    flex-shrink:0;
-    border-radius:50%;
-    background:conic-gradient(from 200deg, #FF2D55, #FF7A1A, #FFE04D, #2BF5A0, #3DE1FF, #B44DFF, #FF2D55);
-  }
-  .wrapped-play::after{ /* play triangle */
+  .wrapped-btn-land{position:absolute; inset:0; z-index:-2; width:100%; height:100%;}
+  .wrapped-btn::before{ /* keeps the words clear of the lines */
     content:"";
     position:absolute;
-    left:11px; top:8px;
-    border-left:9px solid #FFFFFF;
-    border-top:6px solid transparent;
-    border-bottom:6px solid transparent;
+    inset:0;
+    z-index:-1;
+    background:linear-gradient(90deg, #07070A 28%, rgba(7,7,10,0.65) 52%, rgba(7,7,10,0) 74%);
   }
-  @media (hover:hover){ .wrapped-btn:hover{transform:translateY(-1px); box-shadow:var(--shadow-lg);} }
-  @media (pointer: coarse){ .wrapped-btn{min-height:48px;} }
+  .wrapped-btn::after{ /* film grain */
+    content:"";
+    position:absolute;
+    inset:0;
+    z-index:1;
+    background-image:var(--wr-grain, none);
+    background-size:128px 128px;
+    pointer-events:none;
+  }
+  .wrapped-btn-kicker{
+    padding:3px 9px;
+    border:1px solid #FF7A1A;
+    border-radius:999px;
+    background:rgba(7,7,10,0.75);
+    font-family:'IBM Plex Mono', monospace;
+    font-size:10px;
+    font-weight:600;
+    letter-spacing:0.14em;
+    text-transform:uppercase;
+  }
+  .wrapped-btn-title{display:flex; flex-direction:column; font-family:'Archivo Black', sans-serif; font-weight:400; font-size:30px; line-height:0.95; text-transform:uppercase;}
+  .wrapped-btn-word{
+    font-size:20px;
+    background:linear-gradient(90deg, #FF2D55, #FF7A1A, #FFE04D);
+    -webkit-background-clip:text;
+    background-clip:text;
+    color:transparent;
+  }
+  .wrapped-btn-go{
+    position:absolute;
+    right:14px;
+    bottom:12px;
+    padding:5px 11px;
+    border:1px solid rgba(247,244,238,0.5);
+    border-radius:999px;
+    background:rgba(7,7,10,0.75);
+    font-family:'IBM Plex Mono', monospace;
+    font-size:11px;
+    font-weight:600;
+    letter-spacing:0.08em;
+    text-transform:uppercase;
+    transition:background-color 0.15s ease, color 0.15s ease;
+  }
+  .wrapped-btn:active{transform:scale(0.985);}
+  .wrapped-btn:focus-visible{outline:3px solid #FF7A1A; outline-offset:3px;}
+  @media (hover:hover){
+    .wrapped-btn:hover{transform:translateY(-2px); box-shadow:0 18px 40px -12px rgba(255,61,40,0.75), 0 2px 6px rgba(0,0,0,0.2);}
+    .wrapped-btn:hover .wrapped-btn-go{background:#F7F4EE; color:#07070A;}
+  }
 
   /* Wrapped: the story. Always dark, whatever the app's theme: a near-black base, glowing contour lines drawn
      on a canvas underneath, and film grain over everything. Each slide sets its palette as --wr-c1 to --wr-c3. */
@@ -1836,5 +1884,5 @@
   @media (prefers-reduced-motion: reduce){
     .wr-content > *, .wr-anchor, .wr-card, .wr-card:first-child::after{animation:none;}
     .wr-shade{transition:none;}
-    .wrapped-btn{transition:none;}
+    .wrapped-btn, .wrapped-btn-go{transition:none;}
   }
