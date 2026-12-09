@@ -1374,6 +1374,9 @@
     position:fixed; inset:0; z-index:300; display:grid; place-items:center; padding-bottom:8vh;
     background:rgba(10,10,14,var(--dim, 0));
     -webkit-tap-highlight-color:transparent;
+    -webkit-touch-callout:none;
+    -webkit-user-select:none;
+    user-select:none;
     touch-action:none;
   }
   :root[data-theme="dark"] .tk-layer{
@@ -1390,6 +1393,28 @@
   @keyframes tkFade{0%{opacity:0;} 12%, 88%{opacity:1;} 100%{opacity:0;}}
   .tk{position:relative; opacity:0; will-change:transform, opacity;}
   .tk-still .tk{opacity:1;}
+  .tk-layer:not(.tk-still) .tk{cursor:grab;}
+  .tk-layer.tk-grabbing, .tk-layer.tk-grabbing .tk{cursor:grabbing;}
+  /* Under the ticket while it waits for a hand */
+  .tk-hint{
+    position:absolute;
+    left:50%;
+    top:calc(100% + var(--sc) * 18px);
+    transform:translate(-50%, 4px);
+    padding:7px 14px;
+    border-radius:999px;
+    background:rgba(20,20,26,0.78);
+    color:#FFFFFF;
+    font-family:'Public Sans', sans-serif;
+    font-size:13px;
+    font-weight:600;
+    white-space:nowrap;
+    pointer-events:none;
+    opacity:0;
+    transition:opacity 0.25s ease, transform 0.25s ease;
+  }
+  .tk-hint.tk-hint-on{opacity:1; transform:translate(-50%, 0);}
+  :root[data-theme="dark"] .tk-hint{background:rgba(242,239,234,0.92); color:#141414;}
   .tk-part{
     position:absolute;
     inset:0;

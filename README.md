@@ -53,7 +53,7 @@ The icon appears on your Home Screen as **A-List**. iPad works the same way.
 The big number at the top is what your movies would have cost at the box office, minus what you've paid for A-List. It turns green and climbs when you're ahead, and turns red when you're behind. Under it: movies logged, hours watched, ticket value and subscription paid.
 
 ### Log a movie in seconds
-Search any title to fill in its poster, director, runtime, genres and rating. Pick your theater from the ones you've been to, tap in the showtime, and type the seat straight from your ticket ("F12" works). Add the ticket price and any convenience fee you skipped. Tap **Add Ticket Stub** and the movie's ticket appears, with its poster, date, showtime and price, then tears off its red stub, with an optional tearing sound you can turn on in the ☰ menu.
+Search any title to fill in its poster, director, runtime, genres and rating. Pick your theater from the ones you've been to, tap in the showtime, and type the seat straight from your ticket ("F12" works). Add the ticket price and any convenience fee you skipped. Tap **Add Ticket Stub** and the movie's ticket appears, with its poster, date, showtime and price. Drag its red stub down to tear it off yourself, tap the ticket to tear it at once, or leave it and it tears itself after a moment. There's an optional tearing sound you can turn on in the ☰ menu.
 
 ### Your year, Wrapped
 A full-screen story of your year at the movies, like Spotify Wrapped. Each slide is a glowing contour map shaped by your data: your weeks rise as hills, your months as a mountain range, your home theater as the tallest peak and your genres as islands. Tap anywhere and the lines ripple out from your finger.
@@ -82,6 +82,7 @@ Big tap targets, number pads for prices and seats, and light and dark mode.
 
 ## What's new
 
+- **Tear it yourself:** drag the stub down and the tear follows your finger, catching at each hole before it gives, then the stub flies off the way you flicked it. Let go partway and it waits for you. A tap tears it at once, and it tears itself after 2.5 seconds if you leave it.
 - **Modern ticket:** the ticket that tears when you add a movie is now a clean card, white in light mode and dark in dark mode, with the movie's poster, labeled date, time and price, and a red stub with a barcode.
 - **Ticket tear:** adding a movie tears the stub off a ticket, with a haptic tap on phones and an optional sound.
 - **Wrapped, restyled:** a new look with moving contour maps, plus new slides for your opening night, director cards, movie twin and movie personality.
