@@ -2,7 +2,7 @@
   // The page and this script are cached separately, so right after an update a browser can pair
   // an old cached page with this script. Reload once to get the matching page rather than run
   // against markup this script doesn't know. Keep BUILD equal to data-build in index.html.
-  const BUILD = '17';
+  const BUILD = '18';
   try {
     if(document.documentElement.getAttribute('data-build') !== BUILD){
       // A reload has just re-checked the page with the server, so another one can't help
@@ -79,7 +79,7 @@
   function applyTheme(theme){
     document.documentElement.setAttribute('data-theme', theme);
     // Browser bar color matches the top of the page (same values as the early script in index.html)
-    document.querySelector('meta[name="theme-color"]').setAttribute('content', theme === 'dark' ? '#20141B' : '#FDF0F2');
+    document.querySelector('meta[name="theme-color"]').setAttribute('content', theme === 'dark' ? '#000000' : '#F2F2F4');
     document.querySelectorAll('#themeToggle .theme-toggle-btn').forEach(btn => {
       const on = btn.getAttribute('data-theme-value') === theme;
       btn.classList.toggle('active', on);
@@ -678,7 +678,7 @@
       </div>
       <div class="seat-legend">
         <span>Fewer</span><i data-level="1"></i><i data-level="2"></i><i data-level="3"></i><i data-level="4"></i><span>More</span>
-        <span class="seat-legend-note">darkest = ${plural(max, 'movie')} in one seat</span>
+        <span class="seat-legend-note">most: ${plural(max, 'movie')} in one seat</span>
       </div>
       <div class="seat-top">
         <div class="seat-top-label">${max > 1 ? 'Most-used seats' : 'Seats logged'}</div>
@@ -1199,12 +1199,12 @@
   };
 
   // One chart column. A column with movies is a button; the whole column, not just the bar, is its target.
-  function barColumn(chart, key, count, heightPct, barClass, axisLabel, labelClass, name){
+  function barColumn(chart, key, count, heightPct, barClass, axisLabel, labelClass, name, peak){
     const inner = `<div class="month-bar-count">${count || ''}</div>
         <div class="month-bar${barClass}" style="height:${heightPct}%"></div>
         <div class="month-bar-label${labelClass}">${axisLabel}</div>`;
     return count
-      ? `<button type="button" class="month-bar-col bar-hit" data-chart="${chart}" data-key="${key}" aria-expanded="false"
+      ? `<button type="button" class="month-bar-col bar-hit${peak ? ' peak' : ''}" data-chart="${chart}" data-key="${key}" aria-expanded="false"
           aria-controls="${barCharts[chart].detailId}" aria-label="${escapeAttr(`${name}: ${plural(count, 'movie')}`)}">${inner}</button>`
       : `<div class="month-bar-col">${inner}</div>`;
   }
@@ -1390,7 +1390,7 @@
       const key = `${selectedYear}-${String(i + 1).padStart(2, '0')}`;
       const name = `${MONTH_NAMES[i]} ${selectedYear}`;
       if(c) barCharts.month.bars.set(key, { label: name, phrase: `in ${name}`, movies: newestFirst(lists[selectedYear][i]) });
-      return barColumn('month', key, c, heightPct, '', MONTH_LABELS[i], '', name);
+      return barColumn('month', key, c, heightPct, '', MONTH_LABELS[i], '', name, c === max);
     }).join('');
     applyBarSelection('month');
 
@@ -1629,7 +1629,7 @@
       const hh = h % 24;
       const name = `Between ${fmtHourSpan(h)}`;
       if(c) barCharts.hour.bars.set(String(h), { label: name, phrase: `between ${fmtHourSpan(h)}`, movies: newestFirst(byHour[h]) });
-      cols += barColumn('hour', h, c, heightPct, c === peakCount ? '' : ' muted', `${hh % 12 || 12}${hh < 12 ? 'a' : 'p'}`, (h - first) % 2 ? ' alt' : '', name);
+      cols += barColumn('hour', h, c, heightPct, c === peakCount ? '' : ' muted', `${hh % 12 || 12}${hh < 12 ? 'a' : 'p'}`, (h - first) % 2 ? ' alt' : '', name, c === peakCount);
     }
 
     const missing = movies.length - hours.length;
@@ -1694,22 +1694,30 @@
     const headline = $('headlineNumber');
     const headlineSub = $('headlineSub');
     const headlineCalc = $('headlineCalc');
+    const headlineKick = $('headlineKick'); // not on a page from before the cinema style
+    const calc = `${fmtMoney(ticketValue)} tickets \u2212 ${fmtMoney(subCost)} membership`;
+    let kick;
     if(movies.length === 0){
       headline.textContent = '$0';
       headline.classList.remove('negative');
+      kick = 'Your savings';
       headlineSub.textContent = 'log a movie to get started';
       headlineCalc.textContent = '';
     } else if(net >= 0){
       headline.textContent = fmtMoney(net);
       headline.classList.remove('negative');
-      headlineSub.textContent = `saved vs. paying per ticket`;
-      headlineCalc.textContent = `${fmtMoney(ticketValue)} − ${fmtMoney(subCost)}`;
+      kick = 'You have saved';
+      headlineSub.textContent = headlineKick ? 'vs. paying per ticket' : 'saved vs. paying per ticket';
+      headlineCalc.textContent = calc;
     } else {
-      headline.textContent = `-${fmtMoney(Math.abs(net))}`;
+      headline.textContent = `\u2212${fmtMoney(Math.abs(net))}`;
       headline.classList.add('negative');
-      headlineSub.textContent = `you're behind — watch a few more!`;
-      headlineCalc.textContent = `${fmtMoney(ticketValue)} − ${fmtMoney(subCost)}`;
+      kick = 'You are behind';
+      headlineSub.textContent = headlineKick ? 'watch a few more to catch up' : 'behind, watch a few more to catch up';
+      headlineCalc.textContent = calc;
     }
+    if(headlineKick) headlineKick.textContent = kick;
+    headline.style.setProperty('--len', headline.textContent.length); // the CSS sizes the number to fit the screen
 
     document.title = movies.length && net >= 0 ? `${fmtMoney(net)} saved | AMC Savings` : 'AMC Savings';
     showTrend(movies.length === 0 ? 'none' : (net >= 0 ? 'up' : 'down'), net);
@@ -1723,43 +1731,55 @@
     }
     const watchedAt = (m) => `${m.date || ''} ${m.time || ''}`;
     const sorted = [...movies].sort((a,b) => watchedAt(b).localeCompare(watchedAt(a)));
+    // A poster without a picture is tinted by the time of day, in the colors Wrapped uses for it
+    const tints = { Morning: ['#FF4D1F', '#FFB020', '#FFF59A'], Afternoon: ['#FF4D1F', '#FFB020', '#FFF59A'],
+      Evening: ['#7B3DFF', '#FF3DB4', '#FFA27A'], 'Late night': ['#4B2BFF', '#B44DFF', '#FF8BF0'] };
+    const thisYear = new Date().getFullYear();
+    const stubDate = (iso) => {
+      const d = parseDate(iso);
+      if(!d) return '';
+      return d.toLocaleDateString('en-US', d.getFullYear() === thisYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
+    };
     list.innerHTML = sorted.map(m => {
-      const poster = m.posterPath ? `<img class="stub-poster" src="${TMDB_IMG}${m.posterPath}" alt="" loading="lazy">` : '';
+      const title = m.title || 'Untitled';
+      const hour = showtimeHour(m.time);
+      const tint = hour === null ? null : tints[TIME_SLOTS.find(s => hour < s.until).name];
+      const tintStyle = tint ? ` style="--p1:${tint[0]}; --p2:${tint[1]}; --p3:${tint[2]}"` : '';
+      const picture = m.posterPath ? `<img src="${TMDB_IMG}${m.posterPath}" alt="" loading="lazy">` : '';
       const metaBits = [];
-      metaBits.push(m.date || '—');
-      if(m.time) metaBits.push(fmtTime(m.time));
       if(m.runtime) metaBits.push(`${m.runtime} min`);
-      if(m.director) metaBits.push(`Dir. ${escapeHtml(m.director)}`);
-      if(m.rating) metaBits.push(`★ ${Number(m.rating).toFixed(1)}`);
-      const locationBits = [];
-      if(m.theater) locationBits.push(escapeHtml(m.theater));
-      if(seatLabel(m)) locationBits.push(`Seat ${seatLabel(m)}`);
-      const locationLine = locationBits.length ? `<div class="stub-meta">${locationBits.join(' · ')}</div>` : '';
-      const genreLine = (m.genres && m.genres.length) ? `<div class="stub-meta">${escapeHtml(m.genres.join(', '))}</div>` : '';
+      if(m.rating) metaBits.push(`\u2605 ${Number(m.rating).toFixed(1)}`);
+      if(m.director) metaBits.push(`Dir. ${m.director}`);
+      if(m.genres && m.genres.length) metaBits.push(m.genres.join(', '));
+      const meta = escapeHtml(metaBits.join(' \u00B7 '));
+      const fields = [['Date', stubDate(m.date) || 'No date'], ['Time', m.time ? fmtTime(m.time) : ''], ['Seat', seatLabel(m)]]
+        .filter(f => f[1]).map(([k, v]) => `<div><dt>${k}</dt><dd>${escapeHtml(v)}</dd></div>`).join('');
       return `
       <div class="stub${String(m.id) === String(editingId) ? ' editing' : ''}" data-id="${m.id}">
         <div class="stub-main">
-          <div class="stub-title-row">
-            ${poster}
-            <div>
-              <div class="stub-title">${escapeHtml(m.title || 'Untitled')}</div>
-              <div class="stub-meta">${metaBits.join(' · ')}</div>
-              ${locationLine}
-              ${genreLine}
-            </div>
+          <div class="stub-poster"${tintStyle} aria-hidden="true"><span>${escapeHtml(title)}</span>${picture}</div>
+          <div class="stub-info">
+            <div class="stub-title">${escapeHtml(title)}</div>
+            ${m.theater ? `<div class="stub-where">${escapeHtml(m.theater)}</div>` : ''}
+            ${meta ? `<div class="stub-meta" title="${escapeAttr(metaBits.join(' \u00B7 '))}">${meta}</div>` : ''}
+            <dl class="stub-fields">${fields}</dl>
           </div>
         </div>
         <div class="stub-amount">
+          <span class="stub-admit">Admit one</span>
           <span class="val">${fmtMoney(Number(m.price || 0) + Number(m.fee || 0))}</span>
           ${m.fee ? `<span class="stub-fee-note">incl. ${fmtMoney(Number(m.fee))} fee</span>` : ''}
+          <span class="stub-barcode" aria-hidden="true"></span>
           <div class="stub-actions">
-            <button class="stub-edit" data-edit="${m.id}">Edit</button>
-            <button class="stub-del" data-del="${m.id}">Remove</button>
+            <button type="button" class="stub-edit" data-edit="${m.id}" aria-label="${escapeAttr(`Edit ${title}`)}" title="Edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 4.5l4 4-11 11h-4v-4z"/><path d="M13 7l4 4"/></svg></button>
+            <button type="button" class="stub-del" data-del="${m.id}" aria-label="${escapeAttr(`Remove ${title}`)}" title="Remove"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.8 12a1.5 1.5 0 0 0 1.5 1.4h6.4a1.5 1.5 0 0 0 1.5-1.4l.8-12M10 11v6M14 11v6"/></svg></button>
           </div>
         </div>
       </div>
     `;
     }).join('');
+    // No connection: the tinted stand-in shows instead of a broken picture
+    list.querySelectorAll('.stub-poster img').forEach(img => img.addEventListener('error', () => img.remove()));
 
     list.querySelectorAll('[data-edit]').forEach(btn => {
       btn.addEventListener('click', () => startEdit(btn.getAttribute('data-edit')));
