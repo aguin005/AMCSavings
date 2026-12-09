@@ -53,7 +53,7 @@ The icon appears on your Home Screen as **A-List**. iPad works the same way.
 The big number at the top is what your movies would have cost at the box office, minus what you've paid for A-List. It turns green and climbs when you're ahead, and turns red when you're behind. Under it: movies logged, hours watched, ticket value and subscription paid.
 
 ### Log a movie in seconds
-Search any title to fill in its poster, director, runtime, genres and rating. Pick your theater from the ones you've been to, tap in the showtime, and type the seat straight from your ticket ("F12" works). Add the ticket price and any convenience fee you skipped.
+Search any title to fill in its poster, director, runtime, genres and rating. Pick your theater from the ones you've been to, tap in the showtime, and type the seat straight from your ticket ("F12" works). Add the ticket price and any convenience fee you skipped. Tap **Add Ticket Stub** and a paper ticket tears off its stub, with an optional tearing sound you can turn on in the ☰ menu.
 
 ### Your year, Wrapped
 A full-screen story of your year at the movies, like Spotify Wrapped. Each slide is a glowing contour map shaped by your data: your weeks rise as hills, your months as a mountain range, your home theater as the tallest peak and your genres as islands. Tap anywhere and the lines ripple out from your finger.
@@ -82,6 +82,7 @@ Big tap targets, number pads for prices and seats, and light and dark mode.
 
 ## What's new
 
+- **Ticket tear:** adding a movie tears the stub off a paper ticket, with a haptic tap on phones and an optional sound.
 - **Wrapped, restyled:** a new look with moving contour maps, plus new slides for your opening night, director cards, movie twin and movie personality.
 - **Savings by Month:** see how much you saved each month, and which months you came out behind.
 - **Wrapped:** your year at the movies as a story, with a summary picture to share.

@@ -2,7 +2,7 @@
   // The page and this script are cached separately, so right after an update a browser can pair
   // an old cached page with this script. Reload once to get the matching page rather than run
   // against markup this script doesn't know. Keep BUILD equal to data-build in index.html.
-  const BUILD = '13';
+  const BUILD = '14';
   try {
     if(document.documentElement.getAttribute('data-build') !== BUILD){
       // A reload has just re-checked the page with the server, so another one can't help
@@ -80,13 +80,13 @@
     document.documentElement.setAttribute('data-theme', theme);
     // Browser bar color matches the top of the page (same values as the early script in index.html)
     document.querySelector('meta[name="theme-color"]').setAttribute('content', theme === 'dark' ? '#20141B' : '#FDF0F2');
-    document.querySelectorAll('.theme-toggle-btn').forEach(btn => {
+    document.querySelectorAll('#themeToggle .theme-toggle-btn').forEach(btn => {
       const on = btn.getAttribute('data-theme-value') === theme;
       btn.classList.toggle('active', on);
       btn.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
   }
-  document.querySelectorAll('.theme-toggle-btn').forEach(btn => {
+  document.querySelectorAll('#themeToggle .theme-toggle-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       const theme = btn.getAttribute('data-theme-value');
       localStorage.setItem(LS_THEME, theme);
@@ -1676,6 +1676,363 @@
     render();
   });
 
+  // ===== The ticket tear: adding a stub tears it off a paper ticket =====
+  // A cream ticket slides up with a slight tilt, tenses, and tears along its perforation in uneven bursts
+  // (fast runs, catches at a few holes, a fast finish). The stub swings away and arcs off while the ticket
+  // springs back with a wobble and a few paper specks fall. Every tear has a new edge. The sound is opt-in
+  // (Ticket Tear Sound in the menu); a phone gives a haptic tap as the rip starts and a lighter one at release.
+  // With Reduce Motion the ticket fades in, splits in two, and fades out.
+  const LS_SOUND = 'alist_ledger_sound';
+  const tkSoundOn = () => localStorage.getItem(LS_SOUND) === 'on';
+  const tkRand = (a, b) => a + Math.random() * (b - a);
+  const tkEaseOutBack = (u) => { const c1 = 1.15, c3 = c1 + 1; return 1 + c3 * (u - 1) ** 3 + c1 * (u - 1) ** 2; };
+  const tkEaseOutCubic = (u) => 1 - (1 - u) ** 3;
+  let tkActive = null;
+
+  // The paper's texture and the ink's wear, made once
+  let tkTiles = null;
+  function tkTextures(){
+    if(tkTiles) return tkTiles;
+    const tile = (size, paint) => { const c = document.createElement('canvas'); c.width = c.height = size; paint(c.getContext('2d'), size); return `url("${c.toDataURL()}")`; };
+    const grain = tile(120, (g, n) => {
+      const img = g.createImageData(n, n);
+      for(let i = 0; i < img.data.length; i += 4){
+        const dark = Math.random() > 0.35;
+        img.data[i] = dark ? 110 : 255; img.data[i + 1] = dark ? 72 : 252; img.data[i + 2] = dark ? 30 : 240;
+        img.data[i + 3] = Math.random() * (dark ? 34 : 40);
+      }
+      g.putImageData(img, 0, 0);
+    });
+    // Mostly solid, with specks and a few soft blotches where the ink wore thin
+    const wear = tile(96, (g, n) => {
+      g.fillStyle = '#000'; g.fillRect(0, 0, n, n);
+      g.globalCompositeOperation = 'destination-out';
+      for(let i = 0; i < 260; i++){ g.fillStyle = `rgba(0,0,0,${tkRand(0.25, 0.8).toFixed(2)})`; g.fillRect(Math.random() * n, Math.random() * n, tkRand(0.6, 1.6), tkRand(0.6, 1.6)); }
+      for(let i = 0; i < 5; i++){
+        const x = Math.random() * n, y = Math.random() * n, r = tkRand(4, 10);
+        const grd = g.createRadialGradient(x, y, 0, x, y, r);
+        grd.addColorStop(0, 'rgba(0,0,0,0.45)'); grd.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = grd; g.fillRect(x - r, y - r, r * 2, r * 2);
+      }
+    });
+    return (tkTiles = { grain, wear });
+  }
+
+  // The perforation: a column of holes, with jagged bridges of paper between them that tear differently each time
+  function tkGeometry(W, H){
+    const sc = W / 340, seam = Math.round(W * 0.67), n = 9, gap = H / n, r = 2.3 * sc, notch = 8 * sc;
+    const holes = Array.from({ length: n }, (_, i) => gap * (i + 0.5));
+    const bridges = [];
+    for(let i = 0; i <= n; i++){
+      const y0 = i === 0 ? 0 : holes[i - 1] + r, y1 = i === n ? H : holes[i] - r;
+      const k = 2 + Math.floor(Math.random() * 3), pts = [];
+      for(let j = 1; j <= k; j++) pts.push([seam + tkRand(-1.8, 1.8) * sc, y0 + ((y1 - y0) * (j + tkRand(-0.3, 0.3))) / (k + 1)]);
+      bridges.push({ y0, y1, pts, top: i === 0 ? seam + tkRand(-1.5, 1.5) * sc : seam, bottom: i === n ? seam + tkRand(-1.5, 1.5) * sc : seam });
+    }
+    return { W, H, sc, seam, n, holes, r, notch, bridges };
+  }
+  // The two halves' outlines. stretch pulls the holes taller as the paper takes the strain.
+  function tkOutlines(G, stretch){
+    const { W, H, holes, r, notch, bridges } = G;
+    const rx = r * (1 - 0.2 * stretch), ry = r * (1 + 0.8 * stretch);
+    const corner = (cx, cy, a0, a1) => { const out = []; for(let k = 0; k <= 6; k++){ const a = ((a0 + ((a1 - a0) * k) / 6) * Math.PI) / 180; out.push([cx + notch * Math.cos(a), cy + notch * Math.sin(a)]); } return out; };
+    const down = [], up = [];
+    bridges.forEach((b, i) => {
+      down.push([b.top, b.y0], ...b.pts, [b.bottom, b.y1]);
+      if(i < holes.length){
+        const cy = holes[i];
+        for(let k = 1; k < 6; k++){ const a = -Math.PI / 2 + (Math.PI * k) / 6; down.push([G.seam - rx * Math.cos(a), cy + ry * Math.sin(a)]); }
+      }
+    });
+    for(let i = bridges.length - 1; i >= 0; i--){
+      const b = bridges[i];
+      up.push([b.bottom, b.y1], ...b.pts.slice().reverse(), [b.top, b.y0]);
+      if(i > 0){
+        const cy = holes[i - 1];
+        for(let k = 1; k < 6; k++){ const a = Math.PI / 2 - (Math.PI * k) / 6; up.push([G.seam + rx * Math.cos(a), cy + ry * Math.sin(a)]); }
+      }
+    }
+    const main = [...corner(0, 0, 0, 90).reverse(), ...down, ...corner(0, H, -90, 0).reverse()];
+    const stub = [...up, ...corner(W, 0, 90, 180).reverse(), ...corner(W, H, 180, 270).reverse()];
+    const poly = (pts) => `polygon(${pts.map(([x, y]) => `${x.toFixed(2)}px ${y.toFixed(2)}px`).join(',')})`;
+    return { main: poly(main), stub: poly(stub) };
+  }
+  // The torn side of each bridge: a whiter rim where the paper's core shows, and a few loose fibers
+  function tkEdgeSvg(G, side){
+    const { W, H, sc } = G, out = side === 'main' ? 1 : -1;
+    const groups = G.bridges.map((b, i) => {
+      const pts = [[b.top, b.y0], ...b.pts, [b.bottom, b.y1]];
+      let hairs = '';
+      for(let k = 0; k < 4; k++){
+        const s = pts[1 + Math.floor(Math.random() * (pts.length - 2))] || pts[0];
+        const a = tkRand(-0.9, 0.9), len = tkRand(1.2, 3.4) * sc;
+        hairs += `<line x1="${s[0].toFixed(2)}" y1="${s[1].toFixed(2)}" x2="${(s[0] + out * Math.cos(a) * len).toFixed(2)}" y2="${(s[1] + Math.sin(a) * len).toFixed(2)}"/>`;
+      }
+      return `<g data-bridge="${i}" style="opacity:0"><polyline points="${pts.map(p => p.map(v => v.toFixed(2)).join(',')).join(' ')}"/>${hairs}</g>`;
+    }).join('');
+    return `<svg class="tk-edge" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true">${groups}</svg>`;
+  }
+
+  // Sound: paper tearing as short crackles of filtered noise that follow the rip's bursts, then a soft thud
+  let tkCtx = null, tkNoise = null;
+  function tkAudio(){
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if(!AC) return null;
+    try {
+      if(!tkCtx){
+        tkCtx = new AC();
+        tkNoise = tkCtx.createBuffer(1, tkCtx.sampleRate, tkCtx.sampleRate);
+        const d = tkNoise.getChannelData(0);
+        for(let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      }
+      if(tkCtx.state === 'suspended') tkCtx.resume();
+      return tkCtx;
+    } catch(e){ return null; }
+  }
+  function tkTearSound(segs, thudAt){
+    const ac = tkAudio();
+    if(!ac) return;
+    const t0 = ac.currentTime + 0.01, out = ac.createGain();
+    out.gain.value = 0.6;
+    out.connect(ac.destination);
+    const env = (gain, at, peak, len) => { gain.gain.setValueAtTime(0.0001, at); gain.gain.exponentialRampToValueAtTime(peak, at + 0.003); gain.gain.exponentialRampToValueAtTime(0.0001, at + len); };
+    segs.forEach(({ t0: a, t1: b }) => {
+      const start = t0 + a / 1000, end = t0 + b / 1000;
+      // the body of the rip: a soft rush under the crackles
+      const body = ac.createBufferSource(), low = ac.createBiquadFilter(), bg = ac.createGain();
+      body.buffer = tkNoise; low.type = 'lowpass'; low.frequency.value = 1400;
+      env(bg, start, 0.22, end - start + 0.03);
+      body.connect(low); low.connect(bg); bg.connect(out);
+      body.start(start, Math.random() * 0.5, end - start + 0.05);
+      // the crackles: dense and uneven
+      for(let t = start; t < end; t += tkRand(0.004, 0.013)){
+        const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), len = tkRand(0.006, 0.02);
+        src.buffer = tkNoise; f.type = 'bandpass'; f.frequency.value = tkRand(1600, 4600); f.Q.value = 0.9;
+        env(g, t, tkRand(0.2, 0.9), len);
+        src.connect(f); f.connect(g); g.connect(out);
+        src.start(t, Math.random() * 0.9, len + 0.01);
+      }
+    });
+    const at = t0 + thudAt / 1000, o = ac.createOscillator(), og = ac.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(130, at);
+    o.frequency.exponentialRampToValueAtTime(52, at + 0.14);
+    env(og, at, 0.45, 0.22);
+    o.connect(og); og.connect(out);
+    o.start(at); o.stop(at + 0.26);
+  }
+  // A haptic tap: vibrate where there is one; on iPhone, flipping a hidden switch control gives a light tap
+  function tkHaptic(ms){
+    if(!window.matchMedia('(pointer: coarse)').matches) return;
+    try {
+      if(navigator.vibrate){ navigator.vibrate(ms); return; }
+      const label = document.createElement('label'), input = document.createElement('input');
+      input.type = 'checkbox';
+      input.setAttribute('switch', '');
+      label.setAttribute('aria-hidden', 'true');
+      label.style.display = 'none';
+      label.appendChild(input);
+      document.head.appendChild(label);
+      label.click();
+      label.remove();
+    } catch(e){ /* no haptics here */ }
+  }
+
+  // The rip's timing: a slow start, a catch at a hole or two, then a fast finish
+  function tkPlan(nb){
+    const segs = [];
+    let t = 500;
+    const run = (p0, p1, dur, curve) => { segs.push({ t0: t, t1: t + dur, p0, p1, curve }); t += dur; };
+    const a = 2 + Math.floor(Math.random() * 3), b = Math.min(nb - 2, a + 2 + Math.floor(Math.random() * 3));
+    run(0, a, tkRand(60, 85), 1.7); t += tkRand(30, 50);
+    run(a, b, tkRand(45, 65), 1); t += tkRand(18, 40);
+    if(nb - b > 3 && Math.random() < 0.5){
+      const c = b + 1 + Math.floor(Math.random() * (nb - b - 2));
+      run(b, c, tkRand(25, 40), 1); t += tkRand(14, 24);
+      run(c, nb, tkRand(25, 35), 0.6);
+    } else run(b, nb, tkRand(30, 45), 0.6);
+    return { segs, ripEnd: t, angle: tkRand(13, 19), tilt: -tkRand(2, 3), pull: tkRand(3, 4.5), jerk: tkRand(2, 4) };
+  }
+  const tkProgress = (segs, t) => {
+    if(t < segs[0].t0) return 0;
+    for(const s of segs){
+      if(t < s.t0) return s.p0; // a catch at a hole
+      if(t <= s.t1) return s.p0 + (s.p1 - s.p0) * ((t - s.t0) / (s.t1 - s.t0)) ** s.curve;
+    }
+    return segs[segs.length - 1].p1;
+  };
+
+  function playTicketTear(m, number){
+    if(tkActive) tkActive.end();
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const W = Math.round(Math.min(340, window.innerWidth * 0.86)), H = Math.round(W * 0.45);
+    const G = tkGeometry(W, H), sc = G.sc, tex = tkTextures();
+    const d = parseDate(m.date);
+    const when = d ? d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }).replace(/,/g, '') : '';
+    const seat = m.seatRow && m.seatNumber ? `Seat ${m.seatRow}${m.seatNumber}` : 'Admit one';
+    const face = `
+      <div class="tk-face">
+        <div class="tk-crease" style="left:${G.seam}px"></div>
+        <div class="tk-ink">
+          <div class="tk-border"></div>
+          <div class="tk-print" style="width:${G.seam}px">
+            <div class="tk-top"><span>Admit one</span><span>A-List</span></div>
+            <div class="tk-title">${escapeHtml(m.title || 'Untitled')}</div>
+            <div class="tk-meta"><span>${escapeHtml(when)}</span>${m.time ? `<span>${escapeHtml(fmtTime(m.time))}</span>` : ''}</div>
+            ${m.theater ? `<div class="tk-place">${escapeHtml(m.theater)}</div>` : ''}
+          </div>
+          <div class="tk-stubprint" style="left:${G.seam}px; width:${W - G.seam}px">
+            <div class="tk-label">Stub no.</div>
+            <div class="tk-no">${String(number).padStart(3, '0')}</div>
+            <div class="tk-seat">${escapeHtml(seat)}</div>
+            <div class="tk-price">${fmtMoney(Number(m.price) || 0)}</div>
+          </div>
+        </div>
+      </div>`;
+    const lines = tkOutlines(G, 0);
+    const layer = document.createElement('div');
+    layer.className = 'tk-layer';
+    layer.setAttribute('aria-hidden', 'true');
+    layer.style.setProperty('--tk-grain', tex.grain);
+    layer.style.setProperty('--tk-wear', tex.wear);
+    layer.innerHTML = `
+      <div class="tk" style="--sc:${sc.toFixed(3)}; width:${W}px; height:${H}px">
+        <div class="tk-part tk-stub-part"><div class="tk-paper" style="clip-path:${lines.stub}">${face}</div>${tkEdgeSvg(G, 'stub')}</div>
+        <div class="tk-part tk-main-part"><div class="tk-paper" style="clip-path:${lines.main}">${face}</div>${tkEdgeSvg(G, 'main')}</div>
+      </div>`;
+    document.body.appendChild(layer);
+    const tk = layer.querySelector('.tk'), mainPart = layer.querySelector('.tk-main-part'), stubPart = layer.querySelector('.tk-stub-part');
+    const papers = layer.querySelectorAll('.tk-paper');
+    const edges = [...layer.querySelectorAll('.tk-edge g')];
+    const showEdges = (count) => edges.forEach(g => { g.style.opacity = Number(g.dataset.bridge) < count ? '1' : '0'; });
+
+    const timers = [];
+    let raf = 0, done = false;
+    const state = { end(){
+      if(done) return;
+      done = true;
+      cancelAnimationFrame(raf);
+      timers.forEach(clearTimeout);
+      document.removeEventListener('keydown', onKey);
+      layer.remove();
+      if(tkActive === state) tkActive = null;
+    } };
+    tkActive = state;
+    // A tap or Escape puts it away early
+    const dismiss = () => { if(done) return; layer.classList.add('tk-out'); timers.push(setTimeout(state.end, 180)); };
+    const onKey = (e) => { if(e.key === 'Escape') dismiss(); };
+    layer.addEventListener('pointerdown', dismiss);
+    document.addEventListener('keydown', onKey);
+
+    if(reduce){
+      // Fade in, split in two, fade out
+      tk.style.transform = 'rotate(-2deg)';
+      layer.classList.add('tk-still');
+      timers.push(setTimeout(() => {
+        showEdges(G.bridges.length);
+        stubPart.style.transform = `translate(${(10 * sc).toFixed(1)}px, 0)`;
+        tkHaptic(12);
+        if(tkSoundOn()) tkTearSound([{ t0: 0, t1: 70 }], 140);
+      }, 450));
+      timers.push(setTimeout(dismiss, 1300));
+      return;
+    }
+
+    const plan = tkPlan(G.bridges.length), nb = G.bridges.length, tR = plan.ripEnd;
+    const flight = 420, exitAt = tR + flight + 480, exitLen = 280;
+    if(tkSoundOn()) tkTearSound(plan.segs, tR + flight - 40);
+    timers.push(setTimeout(() => tkHaptic(14), 500), setTimeout(() => tkHaptic(7), tR));
+    const Y0 = Math.min(window.innerHeight * 0.6, 420);
+    const pivot = (x, y, a) => `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px) rotate(${a.toFixed(3)}deg) translate(${(-x).toFixed(2)}px, ${(-y).toFixed(2)}px)`;
+    const cx = (G.seam + W) / 2, cy = H / 2;
+    const specks = [];
+    let lastStretch = -1, lastShown = -1;
+    const start = performance.now();
+    const frame = () => {
+      if(done) return;
+      const t = performance.now() - start;
+      // 1. Presentation: up from below, a little past its spot, then settled with a tilt
+      const u = Math.min(1, t / 300), rise = tkEaseOutBack(u);
+      let tkX = 0;
+      // 2. Tension: the stub lifts and the ticket leans toward the tearing hand, slow at first
+      const ten = Math.min(1, Math.max(0, (t - 300) / 200)) ** 3;
+      if(t >= 300) tkX = plan.pull * sc * ten;
+      if(t >= tR) tkX = plan.pull * sc * Math.exp(-(t - tR) / 60);
+      // 3. The rip: in bursts, each torn bridge showing its fibers
+      const p = tkProgress(plan.segs, t), frac = p / nb;
+      const stretch = t < 500 ? ten : Math.max(0, 1 - frac * 1.6);
+      if(Math.abs(stretch - lastStretch) > 0.02){
+        lastStretch = stretch;
+        const o = tkOutlines(G, stretch);
+        papers[0].style.clipPath = o.stub;
+        papers[1].style.clipPath = o.main;
+      }
+      const shown = Math.floor(p + 0.4);
+      if(shown !== lastShown){ lastShown = shown; showEdges(shown); }
+      const exit = Math.min(1, Math.max(0, (t - exitAt) / exitLen));
+      tk.style.opacity = String(Math.min(1, t / 120) * (1 - exit));
+      tk.style.transform = `translate(${tkX.toFixed(2)}px, ${(Y0 * (1 - rise) + 14 * exit).toFixed(2)}px) rotate(${(-9 + (plan.tilt + 9) * rise).toFixed(3)}deg)`;
+      tk.style.setProperty('--crease', (t < 500 ? ten : 1 - frac).toFixed(3));
+      layer.style.setProperty('--dim', (0.22 * Math.min(1, t / 250) * (1 - exit)).toFixed(3));
+      // The stub: hinged at the tear's tip as it runs down, then free
+      const a0 = 1.2 * ten; // the lift shows in the stub's deeper shadow
+      if(t < tR){
+        const angle = a0 + (plan.angle - 1.2) * frac ** 0.85;
+        stubPart.style.transform = pivot(G.seam, H * frac, angle);
+        stubPart.style.setProperty('--lift', ten.toFixed(3));
+      } else {
+        // 4. Release and flight: a gentle arc out and down, turning and shrinking as it goes
+        const f = Math.min(1, (t - tR) / flight), fe = tkEaseOutCubic(f);
+        const dx = 34 * sc * fe, dy = -24 * sc * 4 * f * (1 - f) + 140 * sc * f * f;
+        stubPart.style.transform = `translate(${dx.toFixed(2)}px, ${dy.toFixed(2)}px) ${pivot(G.seam, H, plan.angle)} ${pivot(cx, cy, 22 * fe)} translate(${cx}px, ${cy}px) scale(${(1 - 0.2 * fe).toFixed(3)}) translate(${-cx}px, ${-cy}px)`;
+        stubPart.style.opacity = String(f < 0.45 ? 1 : Math.max(0, 1 - (f - 0.45) / 0.55));
+        // The ticket jerks back as the stub lets go, then springs to rest in a few shrinking swings
+        const s = t - tR, snap = Math.min(1, s / 25);
+        const x = -plan.jerk * sc * (s < 25 ? snap : Math.exp(-(s - 25) / 110) * Math.cos((2 * Math.PI * (s - 25)) / 170));
+        const wob = 1.3 * Math.exp(-s / 120) * Math.sin((2 * Math.PI * s) / 190);
+        mainPart.style.transform = `translate(${x.toFixed(2)}px, 0) ${pivot(G.seam / 2, H / 2, wob)}`;
+        // 5. Aftermath: paper specks shake loose from the tear and fall
+        if(!specks.length){
+          for(let i = 0; i < 12; i++){
+            const el = document.createElement('i');
+            el.className = 'tk-speck';
+            const size = tkRand(2, 4.2) * sc;
+            el.style.width = `${size.toFixed(1)}px`;
+            el.style.height = `${(size * tkRand(0.5, 1)).toFixed(1)}px`;
+            tk.appendChild(el);
+            specks.push({ el, x: G.seam + tkRand(-2, 2) * sc, y: tkRand(0.05, 0.95) * H, vx: tkRand(-40, 70) * sc, vy: tkRand(-90, -15) * sc, spin: tkRand(-500, 500), life: tkRand(450, 800), born: t });
+          }
+        }
+        specks.forEach(k => {
+          const age = (t - k.born) / 1000, x2 = k.x + k.vx * age, y2 = k.y + k.vy * age + 450 * sc * age * age;
+          k.el.style.transform = `translate(${x2.toFixed(1)}px, ${y2.toFixed(1)}px) rotate(${(k.spin * age).toFixed(0)}deg)`;
+          k.el.style.opacity = String(Math.max(0, 1 - ((t - k.born) / k.life) ** 2));
+        });
+      }
+      if(t >= exitAt + exitLen) state.end();
+      else raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+  }
+
+  // Ticket Tear Sound in the menu: off unless turned on. Turning it on plays the sound once.
+  function applySoundSetting(){
+    const v = tkSoundOn() ? 'on' : 'off';
+    document.querySelectorAll('#soundToggle .theme-toggle-btn').forEach(btn => {
+      const on = btn.dataset.soundValue === v;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+  document.querySelectorAll('#soundToggle .theme-toggle-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      localStorage.setItem(LS_SOUND, btn.dataset.soundValue);
+      applySoundSetting();
+      if(btn.dataset.soundValue === 'on') tkTearSound([{ t0: 0, t1: 60 }, { t0: 100, t1: 150 }, { t0: 180, t1: 220 }], 330);
+    });
+  });
+  applySoundSetting();
+
   let lastSaveAt = 0;
   $('addMovieBtn').addEventListener('click', () => {
     // The second tap of a double tap lands on the form the first one just emptied: skip it, rather than
@@ -1748,6 +2105,7 @@
     else $('movieTitle').focus();
     render();
     flashSubmit(wasEditing ? 'Saved ✓' : 'Added ✓');
+    if(!wasEditing) playTicketTear(entry, movies.length);
   });
 
   $('saveSubBtn').addEventListener('click', () => {
