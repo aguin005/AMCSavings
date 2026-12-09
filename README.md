@@ -53,7 +53,7 @@ The icon appears on your Home Screen as **A-List**. iPad works the same way.
 The big number at the top is what your movies would have cost at the box office, minus what you've paid for A-List. It turns green and climbs when you're ahead, and turns red when you're behind. Under it: movies logged, hours watched, ticket value and subscription paid.
 
 ### Log a movie in seconds
-Search any title to fill in its poster, director, runtime, genres and rating. Pick your theater from the ones you've been to, tap in the showtime, and type the seat straight from your ticket ("F12" works). Add the ticket price and any convenience fee you skipped. Tap **Add Ticket Stub** and the movie's ticket appears, with its poster, date, showtime and price. Drag its red stub down to tear it off yourself, tap the ticket to tear it at once, or leave it and it tears itself after a moment. There's an optional tearing sound you can turn on in the ☰ menu.
+Search any title to fill in its poster, director, runtime, genres and rating. Pick your theater from the ones you've been to, tap in the showtime, and type the seat straight from your ticket ("F12" works). Add the ticket price, then pick the convenience fee you skipped the same way as the showtime: your usual fees come first, then common amounts, or type any other amount. Tap **Add Ticket Stub** and the movie's ticket appears, with its poster, date, showtime and price. Drag its red stub down to tear it off yourself, tap the ticket to tear it at once, or leave it and it tears itself after a moment. There's an optional tearing sound you can turn on in the ☰ menu.
 
 ### Your year, Wrapped
 A full-screen story of your year at the movies, like Spotify Wrapped. Each slide is a glowing contour map shaped by your data: your weeks rise as hills, your months as a mountain range, your home theater as the tallest peak and your genres as islands. Tap anywhere and the lines ripple out from your finger.
@@ -78,10 +78,13 @@ Add a billing period for each stretch at a given price. Price went up? Took a br
 No account, no sign-up, no ads. Everything is saved on your device. Move it to another phone or computer with **Export Backup** and **Import Backup** in the ☰ menu. Removed a ticket stub by mistake? Tap **Undo**.
 
 ### Made for iPhone
-Big tap targets, number pads for prices and seats, and light and dark mode.
+On a phone the app is split into four tabs along the bottom: **Home** (your savings and the Box Office Window), **Savings** (the chart, Savings by Month and your billing), **Stats** (the charts) and **Stubs** (every ticket stub). The tab bar is liquid glass, floating over the page: touch it and the bubble around the open tab lifts out, and you can slide it to another tab and let go. Each tab keeps your place, and tapping the tab you're on takes you back to its top. Big tap targets, number pads for prices and seats, and light and dark mode.
 
 ## What's new
 
+- **Liquid glass tab bar:** the tab bar floats over the page as glass, and you can slide its bubble from tab to tab.
+- **Tabs on iPhone:** Home, Savings, Stats and Stubs along the bottom, so you no longer scroll past every chart to reach the form.
+- **Pick the fee like the showtime:** tap your usual fee, a common amount, or type another one.
 - **Tear it yourself:** drag the stub down and the tear follows your finger, catching at each hole before it gives, then the stub flies off the way you flicked it. Let go partway and it waits for you. A tap tears it at once, and it tears itself after 2.5 seconds if you leave it.
 - **Modern ticket:** the ticket that tears when you add a movie is now a clean card, white in light mode and dark in dark mode, with the movie's poster, labeled date, time and price, and a red stub with a barcode.
 - **Ticket tear:** adding a movie tears the stub off a ticket, with a haptic tap on phones and an optional sound.
