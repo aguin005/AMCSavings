@@ -1360,6 +1360,80 @@
     .marquee::before, .marquee::after{box-shadow:0 0 6px 1px rgba(228,0,43,0.35), -20px 0 0 0 var(--red), 20px 0 0 0 var(--red);}
   }
 
+  /* The ticket tear: a cream paper ticket over the page (app.js moves it). Both halves print the same face,
+     each clipped to its side of the perforation, so the tear lines up wherever it runs. */
+  .tk-layer{position:fixed; inset:0; z-index:300; display:grid; place-items:center; padding-bottom:8vh; background:rgba(24,12,6,var(--dim, 0)); -webkit-tap-highlight-color:transparent; touch-action:none;}
+  .tk-layer.tk-still{--dim:0.18; animation:tkFade 1.5s ease both;}
+  .tk-layer.tk-out{opacity:0; transition:opacity 0.17s ease;}
+  @keyframes tkFade{0%{opacity:0;} 12%, 88%{opacity:1;} 100%{opacity:0;}}
+  .tk{position:relative; opacity:0; will-change:transform, opacity;}
+  .tk-still .tk{opacity:1;}
+  .tk-part{
+    position:absolute;
+    inset:0;
+    transform-origin:0 0;
+    will-change:transform;
+    filter:drop-shadow(0 calc(var(--sc) * (7px + 5px * var(--lift, 0))) calc(var(--sc) * (9px + 4px * var(--lift, 0))) rgba(45,25,10,calc(0.3 + 0.1 * var(--lift, 0)))) drop-shadow(0 1px 1px rgba(45,25,10,0.3));
+  }
+  .tk-main-part{z-index:1;} /* the stub tucks under the ticket while it tears */
+  .tk-paper{
+    position:absolute;
+    inset:0;
+    background-color:#EEDDB2;
+    background-image:
+      var(--tk-grain, none),
+      radial-gradient(120% 150% at 32% 28%, rgba(255,250,232,0.8), rgba(255,250,232,0) 62%),
+      linear-gradient(168deg, rgba(190,140,60,0) 50%, rgba(190,140,60,0.24));
+    background-size:120px 120px, 100% 100%, 100% 100%;
+  }
+  .tk-face{position:absolute; inset:0;}
+  .tk-crease{position:absolute; top:0; bottom:0; width:calc(var(--sc) * 12px); margin-left:calc(var(--sc) * -6px); background:linear-gradient(90deg, transparent, rgba(80,45,15,0.5), transparent); opacity:var(--crease, 0);}
+  .tk-ink{
+    position:absolute;
+    inset:0;
+    color:#6A2616;
+    -webkit-mask-image:var(--tk-wear, none);
+    mask-image:var(--tk-wear, none);
+    -webkit-mask-size:96px 96px;
+    mask-size:96px 96px;
+  }
+  .tk-border{position:absolute; inset:calc(var(--sc) * 11px); border:1.5px solid rgba(106,38,22,0.42); border-radius:3px;}
+  .tk-border::after{content:""; position:absolute; inset:3px; border:1px solid rgba(106,38,22,0.22); border-radius:2px;}
+  .tk-print{
+    position:absolute;
+    top:0; bottom:0; left:0;
+    display:flex;
+    flex-direction:column;
+    justify-content:space-between;
+    padding:calc(var(--sc) * 20px) calc(var(--sc) * 16px) calc(var(--sc) * 19px) calc(var(--sc) * 22px);
+  }
+  .tk-top, .tk-meta{display:flex; justify-content:space-between; gap:8px; font-family:'IBM Plex Mono', monospace; font-weight:600; text-transform:uppercase;}
+  .tk-top{font-size:calc(var(--sc) * 9px); letter-spacing:0.22em; opacity:0.8;}
+  .tk-title{
+    display:-webkit-box;
+    -webkit-line-clamp:2;
+    -webkit-box-orient:vertical;
+    overflow:hidden;
+    font-family:'Archivo Black', sans-serif;
+    font-size:calc(var(--sc) * 19px);
+    line-height:1.05;
+    text-transform:uppercase;
+    overflow-wrap:anywhere;
+  }
+  .tk-meta{font-size:calc(var(--sc) * 10px); letter-spacing:0.06em;}
+  .tk-place{margin-top:calc(var(--sc) * -8px); font-family:'IBM Plex Mono', monospace; font-size:calc(var(--sc) * 9px); letter-spacing:0.08em; text-transform:uppercase; opacity:0.75; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .tk-stubprint{position:absolute; top:0; bottom:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:calc(var(--sc) * 3px); padding:0 calc(var(--sc) * 14px); text-align:center;}
+  .tk-label, .tk-seat, .tk-price{font-family:'IBM Plex Mono', monospace; font-weight:600; text-transform:uppercase; letter-spacing:0.12em;}
+  .tk-label{font-size:calc(var(--sc) * 8px); opacity:0.8;}
+  .tk-no{font-family:'Archivo Black', sans-serif; font-size:calc(var(--sc) * 30px); line-height:1;}
+  .tk-seat{font-size:calc(var(--sc) * 9.5px);}
+  .tk-price{font-size:calc(var(--sc) * 9px); opacity:0.75;}
+  .tk-edge{position:absolute; inset:0; overflow:visible; pointer-events:none;}
+  .tk-edge polyline{fill:none; stroke:rgba(255,253,244,0.92); stroke-width:calc(var(--sc) * 1.2px); stroke-linejoin:round;}
+  .tk-edge line{stroke:rgba(255,253,244,0.85); stroke-width:calc(var(--sc) * 0.6px); stroke-linecap:round;}
+  .tk-speck{position:absolute; left:0; top:0; z-index:2; border-radius:1px; background:#FBF4E2; box-shadow:0 0 0 0.6px rgba(140,95,45,0.55), 0 1px 2px rgba(60,35,15,0.3);}
+  .tk-still .tk-part{transition:transform 0.12s ease-out;}
+
   /* Wrapped: the header button, a small piece of the Wrapped landscape. Always dark, in either theme:
      a contour globe glows on the right (drawn by app.js), the words sit on the left. */
   .wrapped-btn{

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-build="13">
+<html lang="en" data-build="14">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -16,7 +16,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=IBM+Plex+Mono:wght@400;500;600&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <!-- Whenever app.js or style.css changes, bump data-build above, both ?v= values and BUILD at the top of app.js
      to the same new number, so browsers never run a fresh page with an old cached file or the reverse -->
-<link rel="stylesheet" href="style.css?v=13">
+<link rel="stylesheet" href="style.css?v=14">
 <script>
   // Runs synchronously before first paint so returning dark-mode visitors
   // don't see a flash of the light theme while app.js (deferred) loads.
@@ -41,6 +41,14 @@
         <button type="button" class="theme-toggle-btn" data-theme-value="light">Light</button>
         <button type="button" class="theme-toggle-btn" data-theme-value="dark">Dark</button>
       </div>
+    </div>
+    <div class="settings-section settings-section-divider">
+      <label>Ticket Tear Sound</label>
+      <div class="theme-toggle" id="soundToggle">
+        <button type="button" class="theme-toggle-btn" data-sound-value="off">Off</button>
+        <button type="button" class="theme-toggle-btn" data-sound-value="on">On</button>
+      </div>
+      <div class="hint">A paper-tearing sound when you add a ticket stub.</div>
     </div>
     <div class="settings-section settings-section-divider">
       <h2>Movie Database</h2>
@@ -245,6 +253,6 @@
     </div>
   </div>
 
-<script src="app.js?v=13" defer></script>
+<script src="app.js?v=14" defer></script>
 </body>
 </html>
