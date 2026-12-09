@@ -678,7 +678,7 @@
       </div>
       <div class="seat-legend">
         <span>Fewer</span><i data-level="1"></i><i data-level="2"></i><i data-level="3"></i><i data-level="4"></i><span>More</span>
-        <span class="seat-legend-note">darkest = ${plural(max, 'movie')} in one seat</span>
+        <span class="seat-legend-note">most: ${plural(max, 'movie')} in one seat</span>
       </div>
       <div class="seat-top">
         <div class="seat-top-label">${max > 1 ? 'Most-used seats' : 'Seats logged'}</div>

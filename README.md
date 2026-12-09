@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/app-icon.png" width="128" height="128" alt="A-List Savings app icon: a red letter A inside a ring of marquee lights">
+  <img src="docs/app-icon.png" width="128" height="128" alt="A-List Savings app icon: a white letter A on black, lit from a projector lens at its tip, with a red screen for its crossbar">
 </p>
 
 <h1 align="center">A-List Savings</h1>
@@ -14,12 +14,12 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/home.png" width="240" alt="Home screen: $69.43 saved in green, with movies logged, hours watched, ticket value and subscription paid">
-  <img src="docs/screenshots/savings-by-month.png" width="240" alt="Savings by Month chart: green bars for months ahead, red bars for months behind">
+  <img src="docs/screenshots/home.png" width="240" alt="Home: $69.43 saved, glowing on a curved cinema screen, with movies logged, hours watched, ticket value, subscription paid and the 2026 Wrapped card">
+  <img src="docs/screenshots/savings-by-month.png" width="240" alt="Savings by Month chart: blue bars for months ahead, orange bars for months behind">
 </p>
 <p align="center">
   <img src="docs/screenshots/when-and-where.png" width="240" alt="When You Watch and Where You Watch: favorite showtimes and most visited theaters">
-  <img src="docs/screenshots/seat-heatmap.png" width="240" alt="Seat Heatmap: the seats you sit in most, colored by how often">
+  <img src="docs/screenshots/seat-heatmap.png" width="240" alt="Seat Heatmap: the seats you sit in most, in brighter blue the more often, under a glowing screen">
 </p>
 
 ## Add it to your iPhone Home Screen
@@ -82,6 +82,7 @@ On a phone the app is split into four tabs along the bottom: **Home** (your savi
 
 ## What's new
 
+- **New app icon:** a white A lit from a projector lens at its tip, with a red screen for its crossbar. If the app is already on your iPhone's Home Screen, remove it and add it again to see the new icon.
 - **Cinema style:** a cleaner look built like a theater. Your savings glow on a curved screen, each panel is labeled like a sign over a theater door, the charts are blue with only the busiest bar labeled, the seat map lights up under a glowing screen, and every ticket stub is a real ticket with its poster, date, time, seat and a tear-off stub. Dark mode is the auditorium and light mode is the lobby.
 - **Liquid glass tab bar:** the tab bar floats over the page as glass, and you can slide its bubble from tab to tab.
 - **Tabs on iPhone:** Home, Savings, Stats and Stubs along the bottom, so you no longer scroll past every chart to reach the form.
