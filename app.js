@@ -2,7 +2,7 @@
   // The page and this script are cached separately, so right after an update a browser can pair
   // an old cached page with this script. Reload once to get the matching page rather than run
   // against markup this script doesn't know. Keep BUILD equal to data-build in index.html.
-  const BUILD = '18';
+  const BUILD = '19';
   try {
     if(document.documentElement.getAttribute('data-build') !== BUILD){
       // A reload has just re-checked the page with the server, so another one can't help
@@ -1920,7 +1920,7 @@
   // The sound is opt-in (Ticket Tear Sound in the menu); a phone gives haptic taps as the paper gives.
   // With Reduce Motion the ticket fades in, splits in two, and fades out.
   const LS_SOUND = 'alist_ledger_sound';
-  const tkSoundOn = () => localStorage.getItem(LS_SOUND) === 'on';
+  const tkSoundOn = () => localStorage.getItem(LS_SOUND) !== 'off'; // on unless turned off in the menu
   const tkRand = (a, b) => a + Math.random() * (b - a);
   const tkEaseOutBack = (u) => { const c1 = 1.15, c3 = c1 + 1; return 1 + c3 * (u - 1) ** 3 + c1 * (u - 1) ** 2; };
   const tkEaseOutCubic = (u) => 1 - (1 - u) ** 3;
@@ -2050,33 +2050,6 @@
     } catch(e){ /* no haptics here */ }
   }
 
-  // The rip's timing when the ticket tears itself: a slow start, a catch at a hole or two, then a fast finish.
-  // It picks up wherever a drag left the tear (from = bridges already torn).
-  function tkPlan(nb, from, start){
-    const segs = [];
-    let t = start;
-    const run = (p0, p1, dur, curve) => { segs.push({ t0: t, t1: t + dur, p0, p1, curve }); t += dur; };
-    const a = Math.floor(from) + 2 + Math.floor(Math.random() * 3);
-    if(a < nb - 3){
-      const b = Math.min(nb - 2, a + 2 + Math.floor(Math.random() * 3));
-      run(from, a, tkRand(60, 85), from ? 1 : 1.7); t += tkRand(30, 50);
-      run(a, b, tkRand(45, 65), 1); t += tkRand(18, 40);
-      if(nb - b > 3 && Math.random() < 0.5){
-        const c = b + 1 + Math.floor(Math.random() * (nb - b - 2));
-        run(b, c, tkRand(25, 40), 1); t += tkRand(14, 24);
-        run(c, nb, tkRand(25, 35), 0.6);
-      } else run(b, nb, tkRand(30, 45), 0.6);
-    } else run(from, nb, tkRand(40, 70), 0.8);
-    return { segs, ripEnd: t };
-  }
-  const tkProgress = (segs, t) => {
-    if(t < segs[0].t0) return segs[0].p0;
-    for(const s of segs){
-      if(t < s.t0) return s.p0; // a catch at a hole
-      if(t <= s.t1) return s.p0 + (s.p1 - s.p0) * ((t - s.t0) / (s.t1 - s.t0)) ** s.curve;
-    }
-    return segs[segs.length - 1].p1;
-  };
   // Tearing by hand: how far a pull of d pixels has torn. Each bridge holds while the strain builds over the
   // first half of its share of the pull, then gives. tkPullFor is the reverse, to pick up a half-torn ticket.
   const tkGive = (x) => x < 0.55 ? 0.1 * (x / 0.55) : 0.1 + 0.9 * ((x - 0.55) / 0.45) ** 0.7;
@@ -2163,7 +2136,8 @@
       if(tkActive === state) tkActive = null;
     } };
     tkActive = state;
-    // Escape puts it away early, and so does a tap outside the ticket
+    // Only a drag tears it. Escape puts it away (for a keyboard), but no tap or click does, so a drag that
+    // starts a little off the ticket can't lose it
     const dismiss = () => { if(done) return; layer.classList.add('tk-out'); timers.push(setTimeout(state.end, 180)); };
     const onKey = (e) => { if(e.key === 'Escape') dismiss(); };
     document.addEventListener('keydown', onKey);
@@ -2185,7 +2159,7 @@
 
     const nb = G.bridges.length;
     const feel = { angle: tkRand(13, 19), tilt: -tkRand(2, 3), pull: tkRand(3, 4.5), jerk: tkRand(2, 4) };
-    const flight = 420, hold = 480, exitLen = 280, wait = 2500, slack = 14 * sc, unit = 7.5 * sc;
+    const flight = 420, hold = 480, exitLen = 280, slack = 14 * sc, unit = 7.5 * sc;
     const Y0 = Math.min(window.innerHeight * 0.6, 420);
     const pivot = (x, y, a) => `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px) rotate(${a.toFixed(3)}deg) translate(${(-x).toFixed(2)}px, ${(-y).toFixed(2)}px)`;
     const cx = (G.seam + W) / 2, cy = H / 2;
@@ -2193,37 +2167,39 @@
     const specks = [];
     let lastStretch = -1, lastShown = -1, lastT = 0, tug = 0;
     const start = performance.now(), now = () => performance.now() - start;
-    // Where the tear stands. mode: 'wait' (for a hand), 'drag', 'settle' (let go partway), 'auto' (tearing
-    // itself), 'free' (the stub has let go). torn counts the bridges that have given and never goes back;
+    // Where the tear stands. mode: 'wait' (for a hand), 'drag', 'settle' (let go partway, waiting for the
+    // next drag), 'free' (the stub has let go). torn counts the bridges that have given and never goes back;
     // p is where the stub hangs now, which a drag can swing back.
-    let mode = 'wait', torn = 0, p = 0, ten = 0, tenTo = 0, strain = 0, autoAt = 300 + wait, run = null, tR = Infinity, toss = null, settle = null;
-
-    // t is when it starts, which can be a moment before this frame
-    const startAuto = (t) => {
-      if(mode === 'auto' || mode === 'free') return;
-      const tense = torn === 0, rip = t + (tense ? 200 : 0); // a fresh ticket tenses first; a half-torn one just goes
-      run = { t0: t, tense, ten0: ten, ...tkPlan(nb, torn, rip) };
-      mode = 'auto';
-      const at = now();
-      if(tkSoundOn()) tkTearSound(run.segs.map(s => ({ t0: s.t0 - at, t1: s.t1 - at })), run.ripEnd - at + flight - 40);
-      timers.push(setTimeout(() => tkHaptic(14), Math.max(0, rip - at)));
+    let mode = 'wait', torn = 0, p = 0, ten = 0, tenTo = 0, strain = 0, tR = Infinity, toss = null, settle = null;
+    // The stub tugs to show where to pull: twice at first, every few seconds while it waits, and after any tap
+    const nudges = [700, 1800];
+    const lastNudge = (t) => {
+      let n = t >= 3800 ? 3800 + Math.floor((t - 3800) / 4000) * 4000 : -1e9;
+      for(const n0 of nudges) if(n0 <= t && n0 > n) n = n0;
+      return n;
     };
+    let hinted = false;
+    const remind = () => { nudges.push(now()); hinted = true; tkHaptic(6); };
+
     const release = (t, v) => {
       mode = 'free'; tR = t; toss = v; torn = p = nb; strain = 0;
       tkHaptic(7);
       if(v && tkSoundOn()) tkTearSound([], flight - 40); // a drag's crackles played as it went; this is the thud
     };
 
-    // The hand: press the stub and drag it away to tear, a tap on the ticket tears it, a tap outside puts it away
+    // The hand: press the stub and drag it away to tear. A tap anywhere, or a drag that misses the stub, only
+    // tugs the stub and shows the hint.
     let grab = null, lastBreak = -1e9;
     const trail = [];
     layer.addEventListener('pointerdown', (e) => {
       if(done || grab) return; // one hand at a time: a second finger changes nothing
-      const r = tk.getBoundingClientRect(), inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
-      if(!inside || mode === 'auto' || mode === 'free'){ dismiss(); return; }
       e.preventDefault();
+      if(mode === 'free') return; // already torn off: it puts itself away
+      // A finger that lands just off the ticket's edge still has the stub
+      const r = tk.getBoundingClientRect(), m = 36;
+      const near = e.clientX >= r.left - m && e.clientX <= r.right + m && e.clientY >= r.top - m && e.clientY <= r.bottom + m;
       const stubX = r.left + (r.width - W) / 2 + G.seam - 24 * sc;
-      grab = { id: e.pointerId, x: e.clientX, y: e.clientY, onStub: e.clientX >= stubX, moved: false, base: 0 };
+      grab = { id: e.pointerId, x: e.clientX, y: e.clientY, onStub: near && e.clientX >= stubX, moved: false, base: 0 };
       try { layer.setPointerCapture(e.pointerId); } catch(err){ /* still works without capture */ }
       if(tkSoundOn()) tkAudio(); // wake the audio while this counts as a tap
     });
@@ -2266,12 +2242,11 @@
     });
     const letGo = (e, tap) => {
       if(!grab || e.pointerId !== grab.id || done) return;
-      if(tap && !grab.moved && (mode === 'wait' || mode === 'settle')) startAuto(now());
-      else if(mode === 'drag'){
-        // let go partway: the stub settles where the tear left it, and tears itself after a while
+      if(mode === 'drag'){
+        // let go partway: the stub settles where the tear left it and waits for the next drag
         const t = now();
-        mode = 'settle'; settle = { t, p: Math.min(nb, p + 0.3 * strain), ten }; strain = 0; autoAt = t + wait;
-      }
+        mode = 'settle'; settle = { t, p: Math.min(nb, p + 0.3 * strain), ten }; strain = 0;
+      } else if(tap && (mode === 'wait' || mode === 'settle')) remind();
       layer.classList.remove('tk-grabbing');
       grab = null;
     };
@@ -2284,10 +2259,9 @@
       lastT = t;
       // 1. Presentation: up from below, a little past its spot, then settled with a tilt
       const rise = tkEaseOutBack(Math.min(1, t / 300));
-      if((mode === 'wait' || mode === 'settle') && t >= autoAt) startAuto(autoAt);
       // 2. Waiting for a hand: the stub gives a little tug now and then (and eases out of it when grabbed)
       let nudge = 0;
-      if(mode === 'wait' && !grab) for(const n0 of [700, 1800]){ const u = (t - n0) / 420; if(u > 0 && u < 1) nudge = Math.sin(Math.PI * u) ** 2; }
+      if((mode === 'wait' || mode === 'settle') && !grab){ const u = (t - lastNudge(t)) / 420; if(u > 0 && u < 1) nudge = Math.sin(Math.PI * u) ** 2; }
       tug += (nudge - tug) * Math.min(1, dt / 50);
       if(mode === 'wait'){
         ten = 0.35 * tug;
@@ -2297,12 +2271,6 @@
         const u = tkEaseOutCubic(Math.min(1, (t - settle.t) / 260));
         p = settle.p + (torn - settle.p) * u;
         ten = settle.ten * (1 - u);
-      } else if(mode === 'auto'){
-        // 3. The rip by itself: in bursts, each torn bridge showing its fibers
-        ten = run.tense ? Math.max(run.ten0 * (1 - (t - run.t0) / 200), clamp((t - run.t0) / 200, 0, 1) ** 3) : run.ten0 + (1 - run.ten0) * clamp((t - run.t0) / 120, 0, 1);
-        p = tkProgress(run.segs, t);
-        torn = Math.max(torn, p);
-        if(t >= run.ripEnd) release(t, null);
       }
       const free = mode === 'free', frac = p / nb;
       // the ticket leans toward the tearing hand, and snaps back when the stub lets go
@@ -2321,14 +2289,14 @@
       tk.style.transform = `translate(${tkX.toFixed(2)}px, ${(Y0 * (1 - rise) + 14 * exit).toFixed(2)}px) rotate(${(-9 + (feel.tilt + 9) * rise).toFixed(3)}deg)`;
       tk.style.setProperty('--crease', (free ? 0 : ten * (1 - frac)).toFixed(3));
       layer.style.setProperty('--dim', (0.22 * Math.min(1, t / 250) * (1 - exit)).toFixed(3));
-      hint.classList.toggle('tk-hint-on', (mode === 'wait' || mode === 'settle') && t > 650);
+      hint.classList.toggle('tk-hint-on', (mode === 'wait' || mode === 'settle') && (t > 650 || hinted));
       // The stub: hinged at the tear's tip as it runs down, then free
       if(!free){
         const angle = 1.2 * ten + (feel.angle - 1.2) * (Math.min(nb, p + 0.3 * strain) / nb) ** 0.85 + 2.2 * tug; // strain: the paper stretches a little before it gives
         stubPart.style.transform = pivot(G.seam, H * frac, angle);
         stubPart.style.setProperty('--lift', ten.toFixed(3)); // the lift shows in the stub's deeper shadow
       } else {
-        // 4. Release and flight: out and down (thrown the way the hand went), turning and shrinking as it goes
+        // 3. Release and flight: out and down (thrown the way the hand went), turning and shrinking as it goes
         const f = Math.min(1, (t - tR) / flight), fe = tkEaseOutCubic(f);
         const dx = (toss ? toss.x : 34 * sc) * fe, dy = (toss ? toss.y * fe : -24 * sc * 4 * f * (1 - f)) + 140 * sc * f * f;
         stubPart.style.transform = `translate(${dx.toFixed(2)}px, ${dy.toFixed(2)}px) ${pivot(G.seam, H, feel.angle)} ${pivot(cx, cy, 22 * fe)} translate(${cx}px, ${cy}px) scale(${(1 - 0.2 * fe).toFixed(3)}) translate(${-cx}px, ${-cy}px)`;
@@ -2338,7 +2306,7 @@
         const x = -feel.jerk * sc * (s < 25 ? snap : Math.exp(-(s - 25) / 110) * Math.cos((2 * Math.PI * (s - 25)) / 170));
         const wob = 1.3 * Math.exp(-s / 120) * Math.sin((2 * Math.PI * s) / 190);
         mainPart.style.transform = `translate(${x.toFixed(2)}px, 0) ${pivot(G.seam / 2, H / 2, wob)}`;
-        // 5. Aftermath: paper specks shake loose from the tear and fall
+        // 4. Aftermath: paper specks shake loose from the tear and fall
         if(!specks.length){
           for(let i = 0; i < 12; i++){
             const el = document.createElement('i');
@@ -2362,7 +2330,7 @@
     raf = requestAnimationFrame(frame);
   }
 
-  // Ticket Tear Sound in the menu: off unless turned on. Turning it on plays the sound once.
+  // Ticket Tear Sound in the menu: on unless turned off. Turning it on plays the sound once.
   function applySoundSetting(){
     const v = tkSoundOn() ? 'on' : 'off';
     document.querySelectorAll('#soundToggle .theme-toggle-btn').forEach(btn => {
