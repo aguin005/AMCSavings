@@ -2,7 +2,7 @@
   // The page and this script are cached separately, so right after an update a browser can pair
   // an old cached page with this script. Reload once to get the matching page rather than run
   // against markup this script doesn't know. Keep BUILD equal to data-build in index.html.
-  const BUILD = '19';
+  const BUILD = '20';
   try {
     if(document.documentElement.getAttribute('data-build') !== BUILD){
       // A reload has just re-checked the page with the server, so another one can't help
@@ -1390,7 +1390,7 @@
       const key = `${selectedYear}-${String(i + 1).padStart(2, '0')}`;
       const name = `${MONTH_NAMES[i]} ${selectedYear}`;
       if(c) barCharts.month.bars.set(key, { label: name, phrase: `in ${name}`, movies: newestFirst(lists[selectedYear][i]) });
-      return barColumn('month', key, c, heightPct, '', MONTH_LABELS[i], '', name, c === max);
+      return barColumn('month', key, c, heightPct, c === max ? '' : ' muted', MONTH_LABELS[i], '', name, c === max);
     }).join('');
     applyBarSelection('month');
 
@@ -1713,7 +1713,10 @@
       headline.textContent = `\u2212${fmtMoney(Math.abs(net))}`;
       headline.classList.add('negative');
       kick = 'You are behind';
-      headlineSub.textContent = headlineKick ? 'watch a few more to catch up' : 'behind, watch a few more to catch up';
+      // How many more movies at your average ticket price would cover the gap
+      const avgTicket = ticketValue / movies.length, toGo = avgTicket > 0 ? Math.ceil(Math.abs(net) / avgTicket) : 0;
+      const ask = toGo ? `${plural(toGo, 'more movie')} to break even` : 'watch a few more to catch up';
+      headlineSub.textContent = headlineKick ? ask : `behind, ${ask}`;
       headlineCalc.textContent = calc;
     }
     if(headlineKick) headlineKick.textContent = kick;
@@ -3518,7 +3521,7 @@
     g.fillStyle = pool;
     g.fillRect(0, 0, W, H);
     g.textAlign = 'center';
-    g.fillStyle = '#F7F4EE';
+    g.fillStyle = '#F5F5F7';
     g.font = '500 34px "IBM Plex Mono", monospace';
     spaced(8);
     g.fillText('AMC SAVINGS', 540, 110);
@@ -3529,12 +3532,12 @@
     g.font = '116px "Archivo Black", sans-serif';
     g.fillText('WRAPPED', 540, 780);
     spaced(0);
-    g.fillStyle = 'rgba(247,244,238,0.85)';
+    g.fillStyle = 'rgba(245,245,247,0.85)';
     g.font = '600 46px "Public Sans", sans-serif';
     g.fillText('My year at the movies', 540, 1090);
     let y = 1185;
     if(w.type){
-      g.fillStyle = 'rgba(247,244,238,0.62)';
+      g.fillStyle = 'rgba(245,245,247,0.62)';
       g.font = '500 30px "IBM Plex Mono", monospace';
       spaced(5);
       g.fillText(w.type[0].toUpperCase(), 540, y);
@@ -3548,16 +3551,16 @@
     g.textAlign = 'left';
     w.summaryRows.forEach(([label, value], i) => {
       const x = i % 2 ? 576 : 96, top = y + Math.floor(i / 2) * 162;
-      g.fillStyle = 'rgba(247,244,238,0.62)';
+      g.fillStyle = 'rgba(245,245,247,0.62)';
       g.font = '500 28px "IBM Plex Mono", monospace';
       spaced(4);
       g.fillText(label.toUpperCase(), x, top);
       spaced(0);
-      g.fillStyle = i ? '#F7F4EE' : gradient(x, x + 300);
+      g.fillStyle = i ? '#F5F5F7' : gradient(x, x + 300);
       fitLines(value, 410, 60, '"Archivo Black", sans-serif').forEach((line, n) => g.fillText(line, x, top + 68 + n * 52));
     });
     g.textAlign = 'center';
-    g.fillStyle = 'rgba(247,244,238,0.5)';
+    g.fillStyle = 'rgba(245,245,247,0.5)';
     g.font = '500 28px "IBM Plex Mono", monospace';
     g.fillText('Made with AMC Savings', 540, 1880);
     g.fillStyle = g.createPattern(wrGrain(), 'repeat');
@@ -3652,7 +3655,7 @@
     L.raf = 0;
     if(!btnLandMoving()) return; // btnLandRun starts it again
     L.raf = requestAnimationFrame(btnLandLoop);
-    if(now - L.last < 50) return; // 20 frames a second is plenty for a slow ripple
+    if(now - L.last < 30) return; // about 30 frames a second, as the story draws
     L.last = now;
     btnLandDraw(now);
   }
