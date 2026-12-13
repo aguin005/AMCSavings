@@ -50,7 +50,7 @@ The icon appears on your Home Screen as **A-List**. iPad works the same way.
 ## Features
 
 ### Know if A-List pays off
-The big number on the cinema screen at the top is what your movies would have cost at the box office, minus what you've paid for A-List. It glows blue and climbs when you're ahead, and turns orange and falls when you're behind. Under it: movies logged, hours watched, ticket value and subscription paid.
+The big number on the cinema screen at the top is what your movies would have cost at the box office, minus what you've paid for A-List. It glows blue and climbs when you're ahead, and turns orange and falls when you're behind, with how many more movies it would take to break even. Under it: movies logged, hours watched, ticket value and subscription paid.
 
 ### Log a movie in seconds
 Search any title to fill in its poster, director, runtime, genres and rating. Pick your theater from the ones you've been to, tap in the showtime, and type the seat straight from your ticket ("F12" works). Add the ticket price, then pick the convenience fee you skipped the same way as the showtime: your usual fees come first, then common amounts, or type any other amount. Tap **Add Ticket Stub** and the movie's ticket appears, with its poster, date, showtime and price. Drag its red stub down to tear it off. The ticket waits until you do, so a tap beside it never makes it disappear. A tearing sound plays as it rips; you can turn it off in the ☰ menu.
@@ -64,7 +64,7 @@ It covers how many movies you saw, what A-List saved you, your opening night (th
 See which months you came out ahead and which ones your membership cost more than your tickets. Tap a month for its tickets, its membership bill, your running total for the year, and the movies you saw.
 
 ### Charts that show the movies behind them
-- **Movies by Month:** how often you go, month by month.
+- **Movies by Month:** how often you go, month by month, with your busiest month lit up.
 - **When You Watch:** your favorite showtimes and time of day.
 - **Where You Watch:** your most visited theaters.
 - **Seat Heatmap:** the seats you pick most, theater by theater.
@@ -82,6 +82,7 @@ On a phone the app is split into four tabs along the bottom: **Home** (your savi
 
 ## What's new
 
+- **Polish:** a link to the app now shows a preview card when you share it. When you're behind, the screen tells you how many more movies would break even. Movies by Month lights up only your busiest month, the smallest labels are larger and easier to read, fades are smoother, and the Home title lines up with the other tabs.
 - **Drag to tear:** the ticket that appears when you add a movie now waits for you to drag its stub. A tap on it or beside it only gives the stub a tug and shows how to tear it, so it never disappears by mistake. The tearing sound is now on unless you turn it off in the ☰ menu.
 - **New app icon:** a white A lit from a projector lens at its tip, with a red screen for its crossbar. If the app is already on your iPhone's Home Screen, remove it and add it again to see the new icon.
 - **Cinema style:** a cleaner look built like a theater. Your savings glow on a curved screen, each panel is labeled like a sign over a theater door, the charts are blue with only the busiest bar labeled, the seat map lights up under a glowing screen, and every ticket stub is a real ticket with its poster, date, time, seat and a tear-off stub. Dark mode is the auditorium and light mode is the lobby.
