@@ -82,6 +82,7 @@ On a phone the app is split into four tabs along the bottom: **Home** (your savi
 
 ## What's new
 
+- **Fixes:** a mistyped year can no longer stop the app from loading. Breaking even exactly now says so, and the count of movies left to break even is right to the cent. Merging a backup keeps this device's billing periods, totals update when you open the app on a new day, and search results no longer open over the next field.
 - **Polish:** a link to the app now shows a preview card when you share it. When you're behind, the screen tells you how many more movies would break even. Movies by Month lights up only your busiest month, the smallest labels are larger and easier to read, fades are smoother, and the Home title lines up with the other tabs.
 - **Drag to tear:** the ticket that appears when you add a movie now waits for you to drag its stub. A tap on it or beside it only gives the stub a tug and shows how to tear it, so it never disappears by mistake. The tearing sound is now on unless you turn it off in the ☰ menu.
 - **New app icon:** a white A lit from a projector lens at its tip, with a red screen for its crossbar. If the app is already on your iPhone's Home Screen, remove it and add it again to see the new icon.
