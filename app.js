@@ -2,7 +2,7 @@
   // The page and this script are cached separately, so right after an update a browser can pair
   // an old cached page with this script. Reload once to get the matching page rather than run
   // against markup this script doesn't know. Keep BUILD equal to data-build in index.html.
-  const BUILD = '20';
+  const BUILD = '21';
   try {
     if(document.documentElement.getAttribute('data-build') !== BUILD){
       // A reload has just re-checked the page with the server, so another one can't help
@@ -27,6 +27,9 @@
 
   const $ = (id) => document.getElementById(id);
   const fmtMoney = (n) => `$${n.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2})}`;
+  // Adding up prices leaves crumbs like -0.00000000000001, enough to turn breaking even into being behind, so a
+  // result is rounded to the cent before it is compared to zero (and || 0 turns a leftover -0 into 0)
+  const toCents = (n) => Math.round(n * 100) / 100 || 0;
   const fmtHours = (totalMinutes) => {
     const h = Math.floor(totalMinutes / 60);
     const m = Math.round(totalMinutes % 60);
@@ -257,6 +260,7 @@
     box.innerHTML = `${img}<div class="selected-meta-text">${bits.join(' · ')}</div>
       <button type="button" class="selected-meta-clear" id="clearMetaBtn">clear</button>`;
     $('clearMetaBtn').addEventListener('click', () => {
+      pickSeq++; // details still loading must not bring it back
       selectedMovie = null;
       renderSelectedMeta();
     });
@@ -307,9 +311,20 @@
     }
   });
 
+  // Moving on to another field or button also drops a search that hasn't answered yet, so its list can't open over
+  // what you're doing. A tap on an empty part of the page only closes the list: on a phone that puts the keyboard
+  // away, and the results are still wanted.
+  const inTitleSearch = (el) => Boolean(el.closest('#movieTitle, #titleDropdown'));
   ['pointerdown', 'click'].forEach(type => document.addEventListener(type, (e) => {
-    if(!e.target.closest('#movieTitle') && !e.target.closest('#titleDropdown')) closeDropdown();
+    if(inTitleSearch(e.target)) return;
+    if(e.target.closest('input, button')) cancelPendingSearch();
+    closeDropdown();
   }));
+  document.addEventListener('focusin', (e) => { // reached with Tab, or Next on a phone's keyboard
+    if(inTitleSearch(e.target)) return;
+    cancelPendingSearch();
+    closeDropdown();
+  });
 
   function updateSubmitLabel(){
     $('addMovieBtn').textContent = editingId ? 'Save Changes' : 'Add Ticket Stub';
@@ -386,10 +401,14 @@
     localStorage.setItem(LS_SUB, JSON.stringify(sub));
   }
 
-  // Parses YYYY-MM-DD as a local date (new Date('YYYY-MM-DD') would read it as UTC midnight)
+  // Parses YYYY-MM-DD as a local date (new Date('YYYY-MM-DD') would read it as UTC midnight).
+  // Returns null for anything that isn't a real date, and for years before 1900: typing "26" for the year on a
+  // computer gives 0026, which Date would turn into 1926.
   function parseDate(str){
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(str || '');
-    return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
+    if(!m || Number(m[1]) < 1900) return null;
+    const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    return d.getMonth() === Number(m[2]) - 1 && d.getDate() === Number(m[3]) ? d : null; // not Feb 31 or month 13
   }
   function billDateInMonth(year, month, day){
     const daysInMonth = new Date(year, month + 1, 0).getDate();
@@ -403,6 +422,7 @@
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const end = parseDate(period.end);
+    if(period.end && !end) return { count: 0, last: null }; // a mistyped To date, not a period that is still active
     const limit = end && end < today ? end : today;
     if(start > limit) return { count: 0, last: null };
     let count = (limit.getFullYear() - start.getFullYear()) * 12 + (limit.getMonth() - start.getMonth());
@@ -497,7 +517,9 @@
       const start = parseDate(p.start);
       const end = parseDate(p.end);
       const { count } = periodCycles(p);
-      if(!start) el.textContent = 'Pick the date of your first bill in this period.';
+      if(p.start && !start) el.textContent = 'Check the From date: use a four-digit year.';
+      else if(!start) el.textContent = 'Pick the date of your first bill in this period.';
+      else if(p.end && !end) el.textContent = 'Check the To date: use a four-digit year.';
       else if(end && end < start) el.textContent = 'The To date is before the From date.';
       else if(!count) el.textContent = 'Starts in the future, so nothing billed yet.';
       else el.textContent = `${plural(count, 'cycle')} · ${fmtMoney(count * (parseFloat(p.price) || 0))}${p.end ? '' : ' · active'}`;
@@ -1346,12 +1368,9 @@
     const byYear = {};
     const lists = {}; // year -> 12 arrays of that month's movies
     movies.forEach(m => {
-      if(!m.date) return;
-      const parts = m.date.split('-').map(Number);
-      if(parts.length !== 3 || parts.some(isNaN)) return;
-      const [year, month] = parts;
-      const monthIndex = month - 1;
-      if(monthIndex < 0 || monthIndex > 11) return;
+      const d = parseDate(m.date);
+      if(!d) return;
+      const year = d.getFullYear(), monthIndex = d.getMonth();
       if(!byYear[year]){
         byYear[year] = new Array(12).fill(0);
         lists[year] = [...Array(12)].map(() => []);
@@ -1462,8 +1481,8 @@
       const key = `${year}-${String(i + 1).padStart(2, '0')}`;
       const t = tickets.get(key) || { value: 0, movies: [] };
       const b = bills.get(key) || { count: 0, cost: 0 };
-      const net = t.value - b.cost;
-      running += net;
+      const net = toCents(t.value - b.cost);
+      running = toCents(running + net);
       return { i, key, name: `${name} ${year}`, tickets: t.value, movies: t.movies, bills: b.cost, billCount: b.count,
         net, running, hasData: t.movies.length > 0 || b.count > 0 };
     });
@@ -1487,7 +1506,7 @@
     }
 
     const active = months.filter(m => m.hasData);
-    const total = active.reduce((s, m) => s + m.net, 0);
+    const total = toCents(active.reduce((s, m) => s + m.net, 0));
     const ahead = active.filter(m => m.net > 0).length;
     const behind = active.filter(m => m.net < 0).length;
     const best = active.reduce((b, m) => !b || m.net > b.net ? m : b, null);
@@ -1497,7 +1516,7 @@
       <div class="highlight">
         <div class="highlight-label">${year} net</div>
         <div class="highlight-name">${signedMoney(total)}</div>
-        <div class="highlight-detail">${plural(ahead, 'month')} ahead · ${behind} behind${best.net > 0 ? ` · best: ${MONTH_NAMES[best.i]}, ${signedMoney(best.net)}` : ''}</div>
+        <div class="highlight-detail">${plural(ahead, 'month')} ahead · ${behind} behind${best && best.net > 0 ? ` · best: ${MONTH_NAMES[best.i]}, ${signedMoney(best.net)}` : ''}</div>
       </div>`;
 
     // One scale for both directions: the zero line sits where the tallest gain and the deepest loss meet
@@ -1674,7 +1693,7 @@
 
     const ticketValue = movies.reduce((sum, m) => sum + Number(m.price || 0) + Number(m.fee || 0), 0);
     const subCost = subscriptionCost(sub.periods);
-    const net = ticketValue - subCost;
+    const net = toCents(ticketValue - subCost);
     const totalMinutes = movies.reduce((sum, m) => sum + (Number(m.runtime) || 0), 0);
     const moviesMissingRuntime = movies.filter(m => !m.runtime).length;
 
@@ -1714,7 +1733,9 @@
       headline.classList.add('negative');
       kick = 'You are behind';
       // How many more movies at your average ticket price would cover the gap
-      const avgTicket = ticketValue / movies.length, toGo = avgTicket > 0 ? Math.ceil(Math.abs(net) / avgTicket) : 0;
+      // (counted in whole cents, so a gap of exactly one ticket is one movie)
+      const ticketCents = Math.round(ticketValue * 100);
+      const toGo = ticketCents > 0 ? Math.ceil(Math.round(-net * 100) * movies.length / ticketCents) : 0;
       const ask = toGo ? `${plural(toGo, 'more movie')} to break even` : 'watch a few more to catch up';
       headlineSub.textContent = headlineKick ? ask : `behind, ${ask}`;
       headlineCalc.textContent = calc;
@@ -2387,6 +2408,11 @@
       return;
     }
 
+    if(date && !parseDate(date)){
+      showFormError('Check the date: use a four-digit year.', $('movieDate'));
+      return;
+    }
+
     const movies = loadMovies();
     const meta = editingId
       ? selectedMovie // the details shown under the title while editing are the ones saved
@@ -2490,7 +2516,7 @@
     const bills = billsInYear(loadSub().periods, year);
     w.bills = bills.count;
     w.subCost = bills.cost;
-    w.net = w.ticketValue - w.subCost;
+    w.net = toCents(w.ticketValue - w.subCost);
     w.minutes = movies.reduce((s, m) => s + (Number(m.runtime) || 0), 0);
     w.withRuntime = movies.filter(m => Number(m.runtime) > 0).length;
 
@@ -3442,8 +3468,10 @@
     el.querySelector('.wr-next').setAttribute('aria-disabled', last ? 'true' : 'false');
     el.querySelector('.wr-next').setAttribute('aria-label', last ? 'Last slide' : `Next slide, ${i + 2} of ${wrapped.slides.length}`);
     const box = el.querySelector('.wr-slide');
+    const hadFocus = box.contains(document.activeElement); // its buttons go away with the old slide
     box.className = `wr-slide ${slide.layout || 'top'}`;
     box.innerHTML = `<div class="wr-content">${slide.html}</div>${slide.anchors ? `<div class="wr-anchors" aria-hidden="true">${slide.anchors}</div>` : ''}`;
+    if(hadFocus) el.querySelector('.wr-next').focus({ preventScroll: true }); // so the arrow keys and Escape still work
     terrainShow({ ...slide.scene, palette: slide.palette }, box);
     terrain.shade.style.opacity = slide.scene.scrim ?? 0.5; // shade at the top, behind the words
     countUp(box);
@@ -3674,6 +3702,18 @@
   renderPeriodEditor();
   render();
 
+  // An app left open overnight can miss a billing day, so coming back to it on a new day redraws the totals
+  let drawnDay = new Date().toDateString();
+  const redrawOnNewDay = () => {
+    const today = new Date().toDateString();
+    if(document.hidden || today === drawnDay) return;
+    drawnDay = today;
+    updatePeriodSummaries();
+    render();
+  };
+  document.addEventListener('visibilitychange', redrawOnNewDay);
+  window.addEventListener('pageshow', redrawOnNewDay);
+
   const BACKUP_APP = 'alist-savings';
   const BACKUP_VERSION = 1;
   let pendingImport = null; // checked backup waiting for Replace, Merge or Cancel
@@ -3811,12 +3851,13 @@
       : 'an unknown date';
     const localMovies = loadMovies().length;
     const deviceHasData = hasLocalData();
+    const keepsPeriods = loadSub().periods.some(p => parseDate(p.start));
     box.style.display = 'block';
     box.innerHTML = `
       <div class="import-title">Backup from ${escapeHtml(when)}</div>
       <div class="import-counts">${plural(b.movies.length, 'movie')} · ${plural(b.periods.length, 'billing period')}</div>
       ${deviceHasData ? `
-        <div class="hint">This device has ${plural(localMovies, 'movie')}. Replace makes it match the backup exactly. Merge keeps the movies from both and never removes any.</div>
+        <div class="hint">This device has ${plural(localMovies, 'movie')}. Replace makes it match the backup exactly. Merge keeps the movies from both and never removes any${keepsPeriods ? ", and keeps this device's billing periods" : ''}.</div>
         <button type="button" class="btn-primary" data-import="replace">Replace This Device's Data</button>
         <button type="button" class="btn-ghost" data-import="merge">Merge Both</button>
       ` : '<button type="button" class="btn-primary" data-import="replace">Import</button>'}
@@ -3849,7 +3890,10 @@
       const byId = new Map(localMovies.map(m => [String(m.id), m]));
       b.movies.forEach(m => byId.set(m.id, m));
       movies = [...byId.values()];
-      if(!periods.some(p => p.start)) periods = loadSub().periods; // periods without a start bill nothing
+      // Billing periods have no ids to match, and an older backup would undo a newer price or break, so this
+      // device keeps its own. The backup's are used only when none here bill anything.
+      const mine = loadSub().periods, bills = (list) => list.some(p => parseDate(p.start));
+      if(bills(mine) || !bills(periods)) periods = mine;
     }
     saveMovies(movies);
     saveSub({ periods });
