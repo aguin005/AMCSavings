@@ -1,0 +1,88 @@
+// Ticket stubs (edit, remove, undo) and moving your data with Export and Import Backup
+import { readFile } from 'node:fs/promises';
+import { mv, period, saved } from './fixtures.mjs';
+
+const two = () => [mv({ id: 'a', title: 'Alder', date: '2031-04-02' }), mv({ id: 'b', title: 'Birch', date: '2031-06-05', theater: 'Quillfeather 9' })];
+
+async function importBackup(page, data){
+  await page.click('#settingsBtn');
+  await page.setInputFiles('#importFile', { name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)) });
+}
+const backup = { app: 'alist-savings', version: 1, exportedAt: '2031-08-01T12:00:00Z', tmdbKey: 'from-backup',
+  movies: [mv({ id: 'c', title: 'Cedar' })], subscription: { periods: [period('2031-08-01', 26)] } };
+
+export default [
+  ['editing a stub changes it in place, and Cancel leaves it alone', async ({ open, expect }) => {
+    const page = await open({ movies: two() });
+    const titles = page.locator('.stub-title');
+    await expect(titles).toHaveText(['Birch', 'Alder']);
+    await page.click('[aria-label="Edit Alder"]');
+    await expect(page.locator('#editBannerText')).toHaveText('Editing "Alder"');
+    await expect(page.locator('#moviePrice')).toHaveValue('9.4');
+    await page.fill('#movieTitle', 'Never saved');
+    await page.click('#cancelEditBtn');
+    await expect(titles).toHaveText(['Birch', 'Alder']);
+    await page.click('[aria-label="Edit Alder"]');
+    await page.fill('#movieDate', '2031-07-30');
+    await page.click('#addMovieBtn');
+    await expect(titles).toHaveText(['Alder', 'Birch']);
+    await expect(page.locator('#addMovieBtn')).toHaveText('Saved ✓');
+    await expect(page.locator('.tk-layer')).toHaveCount(0);
+    expect((await saved(page)).map(m => m.id)).toEqual(['a', 'b']);
+  }],
+
+  ['a removed stub can be brought back with Undo', async ({ open, expect }) => {
+    const page = await open({ movies: two() });
+    await page.click('[aria-label="Remove Birch"]');
+    await expect(page.locator('.stub-title')).toHaveText(['Alder']);
+    await expect(page.locator('#statMovies')).toHaveText('1');
+    await expect(page.locator('.undo-toast')).toContainText('Removed “Birch”');
+    await page.click('.undo-toast button');
+    await expect(page.locator('.stub-title')).toHaveText(['Birch', 'Alder']);
+    await expect(page.locator('.undo-toast')).toBeHidden();
+    expect((await saved(page)).map(m => m.id)).toEqual(['a', 'b']);
+  }],
+
+  ['Export Backup downloads movies, billing and the key', async ({ open, expect }) => {
+    const page = await open({ movies: two(), sub: [period('2031-08-01')], key: 'made-up-key' });
+    await page.click('#settingsBtn');
+    const [download] = await Promise.all([page.waitForEvent('download'), page.click('#exportBtn')]);
+    expect(download.suggestedFilename()).toBe('alist-savings-backup-2031-08-20.json');
+    const file = JSON.parse(await readFile(await download.path(), 'utf8'));
+    expect(file.movies.map(m => m.title)).toEqual(['Alder', 'Birch']);
+    expect(file.subscription.periods).toEqual([period('2031-08-01')]);
+    expect(file.tmdbKey).toBe('made-up-key');
+    await expect(page.locator('#dataStatus')).toContainText('Saved a backup with 2 movies');
+  }],
+
+  ['Merge keeps both sets of movies and this device\'s billing', async ({ open, expect }) => {
+    const page = await open({ movies: two(), sub: [period('2031-07-01')], key: 'mine' });
+    await importBackup(page, backup);
+    await expect(page.locator('.import-counts')).toHaveText('1 movie · 1 billing period');
+    await page.click('[data-import="merge"]');
+    await expect(page.locator('#dataStatus')).toHaveText('Merged. This device now has 3 movies, 1 of them new.');
+    await expect(page.locator('.stub')).toHaveCount(3);
+    await expect(page.locator('#statSubCost')).toHaveText('$62.80');
+    await expect(page.locator('#tmdbKey')).toHaveValue('mine');
+  }],
+
+  ['Replace matches the backup, and Cancel changes nothing', async ({ open, expect }) => {
+    const page = await open({ movies: two(), sub: [period('2031-07-01')] });
+    await importBackup(page, backup);
+    await page.click('[data-import="cancel"]');
+    await expect(page.locator('#importReview')).toBeHidden();
+    await expect(page.locator('.stub')).toHaveCount(2);
+    await page.setInputFiles('#importFile', { name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) });
+    await page.click('[data-import="replace"]');
+    await expect(page.locator('.stub-title')).toHaveText(['Cedar']);
+    await expect(page.locator('#statSubCost')).toHaveText('$26.00');
+    await expect(page.locator('#tmdbKey')).toHaveValue('from-backup');
+  }],
+
+  ['a file that is not a backup is turned away', async ({ open, expect }) => {
+    const page = await open({ movies: two() });
+    await importBackup(page, { movies: [] });
+    await expect(page.locator('#dataStatus')).toContainText("That file isn't an A-List Savings backup");
+    await expect(page.locator('.stub')).toHaveCount(2);
+  }]
+];
