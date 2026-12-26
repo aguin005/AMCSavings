@@ -136,7 +136,7 @@ python3 -m http.server 8000
 
 ### Testing
 
-Run `node tests/run.mjs`, which needs Node and Playwright with Chromium, installed in the project or globally. Add a word to run only the suites whose file name contains it, as in `node tests/run.mjs money`. The suites cover logging a movie, movie search, the theater, showtime and fee pickers, billing and savings, the stats charts, ticket stubs and backups, and Wrapped, the phone tabs and the menu.
+Run `node tests/run.mjs`, which needs Node and Playwright with Chromium, installed in the project or globally. Add a word to run only the suites whose file name contains it, as in `node tests/run.mjs money`. The suites cover logging a movie, movie search, the theater, showtime and fee pickers, billing and savings, the stats charts, ticket stubs and backups, the fonts, and Wrapped, the phone tabs and the menu.
 
 Whenever `app.js` or `style.css` changes, bump these to the same new number so phones never mix an old cached file with a new one:
 - `data-build` on the `<html>` tag in `index.html`
