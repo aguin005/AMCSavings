@@ -3707,7 +3707,7 @@
   renderPeriodEditor();
   render();
 
-  // Google drops old font addresses now and then, so when one in fonts.css fails, load Google's current list.
+  // Google drops old font addresses now and then, so when one in style.css fails, load Google's current list.
   // Safari never sends the loadingerror event. The promise of a font that is not in use yet just stays open.
   Promise.all([...document.fonts].map(f => f.loaded)).catch(() => {
     const list = document.createElement('link');

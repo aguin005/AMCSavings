@@ -124,7 +124,6 @@ A-List Savings is a static web app: plain HTML, CSS and JavaScript with no build
 | `index.html` | The page |
 | `app.js` | Everything the app does |
 | `style.css` | All styles, light and dark |
-| `fonts.css` | Which fonts there are and where to load them |
 | `manifest.webmanifest`, `icons/` | Home Screen name and icons |
 | `docs/` | README icon and screenshots |
 
@@ -139,7 +138,7 @@ python3 -m http.server 8000
 
 Run `node tests/run.mjs`, which needs Node and Playwright with Chromium, installed in the project or globally. Add a word to run only the suites whose file name contains it, as in `node tests/run.mjs money`. The suites cover logging a movie, movie search, the theater, showtime and fee pickers, billing and savings, the stats charts, ticket stubs and backups, the fonts, and Wrapped, the phone tabs and the menu.
 
-Whenever `app.js`, `style.css` or `fonts.css` changes, bump these to the same new number so phones never mix an old cached file with a new one:
+Whenever `app.js` or `style.css` changes, bump these to the same new number so phones never mix an old cached file with a new one:
 - `data-build` on the `<html>` tag in `index.html`
-- the three `?v=` values in `index.html`
+- both `?v=` values in `index.html`
 - `BUILD` at the top of `app.js`

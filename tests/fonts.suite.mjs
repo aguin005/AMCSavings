@@ -1,4 +1,4 @@
-// The fonts: fonts.css holds Google's rules, so its list is asked for only when an address in there stops working.
+// The fonts: style.css holds Google's rules, so its list is asked for only when an address in there stops working.
 // The other suites run without any font, as on a phone that lost its connection.
 import { mv } from './fixtures.mjs';
 
