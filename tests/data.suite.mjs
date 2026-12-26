@@ -12,6 +12,36 @@ const backup = { app: 'alist-savings', version: 1, exportedAt: '2031-08-01T12:00
   movies: [mv({ id: 'c', title: 'Cedar' })], subscription: { periods: [period('2031-08-01', 26)] } };
 
 export default [
+  ['Edit and Cancel move the outline without drawing the list again', async ({ open, expect }) => {
+    const page = await open({ movies: two() });
+    const outlined = page.locator('.stub.editing .stub-title');
+    const drawn = await page.evaluateHandle(() => [...document.querySelectorAll('#stubList .stub')]);
+    await page.click('[aria-label="Edit Alder"]');
+    await expect(outlined).toHaveText(['Alder']);
+    await page.click('[aria-label="Edit Birch"]');
+    await expect(outlined).toHaveText(['Birch']);
+    await page.click('#cancelEditBtn');
+    await expect(outlined).toHaveCount(0);
+    expect(await drawn.evaluate(stubs => stubs.every(s => s.isConnected))).toBe(true);
+    await page.click('[aria-label="Edit Birch"]');
+    await page.click('[aria-label="Remove Alder"]');
+    await expect(outlined).toHaveText(['Birch']);
+  }],
+
+  ['a redraw makes no new formatter per price or date', async ({ open, expect }) => {
+    const page = await open({ movies: [mv({ id: 'a', title: 'Alder', date: '2031-04-02', price: 1234.5, fee: 1 }), mv({ id: 'b', title: 'Birch', date: '2029-09-09', price: 7 }), mv({ id: 'c', title: 'Cedar' })] });
+    await page.evaluate(() => {
+      window.made = [];
+      for(const [on, name] of [[Number.prototype, 'toLocaleString'], [Date.prototype, 'toLocaleDateString']]){
+        const plain = on[name];
+        on[name] = function(locale, options){ if(options) window.made.push(name + ' ' + JSON.stringify(options)); return plain.call(this, locale, options); };
+      }
+    });
+    await page.click('[aria-label="Remove Cedar"]');
+    await expect(page.locator('.stub-amount .val')).toHaveText(['$1,235.50', '$7.00']);
+    await expect(page.locator('.stub-fields div:first-child dd')).toHaveText(['Apr 2', 'Sep 9, 2029']);
+    expect(await page.evaluate(() => window.made)).toEqual([]);
+  }],
   ['editing a stub changes it in place, and Cancel leaves it alone', async ({ open, expect }) => {
     const page = await open({ movies: two() });
     const titles = page.locator('.stub-title');

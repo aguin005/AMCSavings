@@ -2,7 +2,7 @@
   // The page and this script are cached separately, so right after an update a browser can pair
   // an old cached page with this script. Reload once to get the matching page rather than run
   // against markup this script doesn't know. Keep BUILD equal to data-build in index.html.
-  const BUILD = '21';
+  const BUILD = '22';
   try {
     if(document.documentElement.getAttribute('data-build') !== BUILD){
       // A reload has just re-checked the page with the server, so another one can't help
@@ -26,7 +26,8 @@
   const DEFAULT_MONTHLY_PRICE = 23.95;
 
   const $ = (id) => document.getElementById(id);
-  const fmtMoney = (n) => `$${n.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2})}`;
+  const MONEY = new Intl.NumberFormat('en-US', {minimumFractionDigits:2, maximumFractionDigits:2});
+  const fmtMoney = (n) => `$${MONEY.format(n)}`;
   // Adding up prices leaves crumbs like -0.00000000000001, enough to turn breaking even into being behind, so a
   // result is rounded to the cent before it is compared to zero (and || 0 turns a leftover -0 into 0)
   const toCents = (n) => Math.round(n * 100) / 100 || 0;
@@ -1762,7 +1763,7 @@
     const stubDate = (iso) => {
       const d = parseDate(iso);
       if(!d) return '';
-      return d.toLocaleDateString('en-US', d.getFullYear() === thisYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
+      return `${MONTH_LABELS[d.getMonth()]} ${d.getDate()}${d.getFullYear() === thisYear ? '' : `, ${d.getFullYear()}`}`;
     };
     list.innerHTML = sorted.map(m => {
       const title = m.title || 'Untitled';
@@ -1916,9 +1917,13 @@
     $('editBannerText').textContent = `Editing "${m.title || 'Untitled'}"`;
     $('editBanner').style.display = 'flex';
     updateSubmitLabel();
-    render();
+    markEditing();
     showTab('home', { keepScroll: true }); // on a phone the form is on the Home tab
     $('boxOfficePanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  // Moves the outline on its own: drawing every stub again takes a noticeable moment with 100 movies
+  function markEditing(){
+    document.querySelectorAll('#stubList .stub').forEach(el => el.classList.toggle('editing', el.dataset.id === String(editingId)));
   }
   function exitEdit(){
     editingId = null;
@@ -1932,7 +1937,7 @@
   $('cancelEditBtn').addEventListener('click', () => {
     resetMovieForm();
     exitEdit();
-    render();
+    markEditing();
   });
 
   // ===== The ticket tear: adding a stub tears it off a ticket =====
