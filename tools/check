@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""Run this project's checks side by side.
+
+    tools/check             every suite: package.json scripts and files in tests/
+    tools/check FILE ...    only these: a suite of the project or any other script
+    tools/check "COMMAND"   any other command
+
+Starts the app first if a script asks for it (process.env.URL) and stops it afterwards.
+Playwright gives up on a missing element after 5 seconds instead of 30. The full output
+is saved, failures are printed first, and the exit code is 1 if anything failed.
+"""
+import functools, http.server, json, os, re, signal, socket, subprocess, sys, tempfile, threading, time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+TOOLS, ROOT = Path(__file__).resolve().parent, Path(__file__).resolve().parent.parent
+FAILED = re.compile(r'^\s*(FAIL|FAILED|not ok)\b', re.M)      # counts even if the script forgot to exit with 1
+TELLING = re.compile(FAILED.pattern + r'|^\s*[✖✘×] |\bError: |error TS\d+')
+PASSED = re.compile(r'^\s*(ok|PASS|✔|✓)(?=\W)', re.M)
+NOT_ALONE = re.compile(r'\.(test|spec|suite|browser)\.|^(_|helper|lib|fixture)')   # files that need a runner
+
+
+def packages():
+    return [p for p in [ROOT / 'package.json', *ROOT.glob('*/package.json')] if p.exists()]
+
+
+def find():
+    """[(name, command, folder)] for every suite in the project."""
+    suites = [(f'npm run {s}', f'npm run -s {s}', p.parent) for p in packages()
+              for s in json.loads(p.read_text()).get('scripts', {}) if re.fullmatch(r'typecheck|lint|test(:(?!watch).*)?', s)]
+    for p in sorted(p for d in ('tests', 'test') for p in (ROOT / d).glob('*')):
+        if p.suffix in ('.js', '.mjs', '.cjs') and not NOT_ALONE.search(p.name):
+            suites.append((str(p.relative_to(ROOT)), f'node "{p}"', ROOT))
+    return suites
+
+
+def named(arg):
+    """A file or a command from the command line, in the same form."""
+    file = Path(arg).resolve()
+    if not file.is_file():
+        return arg, arg, os.getcwd()
+    word, runner = file.name.split('.')[0], file.parent / 'run.mjs'
+    if re.search(r'\.(suite|browser)\.', file.name) and runner.exists():      # through the npm script, which may build first
+        for p in packages():
+            for s, command in json.loads(p.read_text()).get('scripts', {}).items():
+                if runner.is_relative_to(p.parent) and f'node {runner.relative_to(p.parent)}' in command:
+                    return arg, f'npm run -s {s} -- {word}', p.parent
+        return arg, f'node "{runner}" {word}', ROOT
+    if file.suffix == '.ts':
+        return arg, f'npx {"playwright test" if ".spec." in file.name else "vitest run"} "{file}"', ROOT
+    return arg, f'node "{file}"', ROOT
+
+
+def serve():
+    """Start the app on a free port and return its address and a way to stop it."""
+    with socket.socket() as s:
+        s.bind(('127.0.0.1', 0))
+        port = s.getsockname()[1]
+    vite = next((p.parent for p in packages() if '"vite"' in p.read_text()), None)
+    if not vite:                               # plain files
+        class Quiet(http.server.SimpleHTTPRequestHandler):
+            def log_message(self, *a): pass
+        server = http.server.ThreadingHTTPServer(('127.0.0.1', port), functools.partial(Quiet, directory=ROOT))
+        server.handle_error = lambda *a: None  # a browser that closes early is not a problem
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        return f'http://localhost:{port}/', lambda: None
+    app = subprocess.Popen(['npx', 'vite', '--port', str(port), '--strictPort', '--host', '127.0.0.1'], cwd=vite,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    for _ in range(100):
+        try:
+            socket.create_connection(('127.0.0.1', port), 1).close()
+            break
+        except OSError:
+            time.sleep(0.2)
+    return f'http://localhost:{port}/', lambda: os.killpg(app.pid, signal.SIGTERM)
+
+
+def run(suite, env, logs):
+    """(failed, name, exit code, seconds, output, where the output is)"""
+    (name, command, folder), start = suite, time.time()
+    log = logs / (re.sub(r'\W+', '-', name).strip('-') + '.log')
+    with open(log, 'w') as f:
+        code = subprocess.call(command, shell=True, cwd=folder, env=env, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT)
+    text = re.sub(r'\x1b\[[\d;]*m', '', log.read_text(errors='replace'))
+    return bool(code or FAILED.search(text)), name, code, time.time() - start, text, log
+
+
+def main(args):
+    suites = [named(a) for a in args] or find()
+    if not suites:
+        sys.exit('No checks found. Put scripts in tests/, or name one: tools/check FILE')
+    scripts = [re.search(r'"(/.*)"', command) for _, command, _ in suites]
+    wants_app = any(m and 'env.URL' in Path(m[1]).read_text(errors='replace') for m in scripts)
+    url, stop = serve() if wants_app else ('', lambda: None)
+    env = {**os.environ, 'URL': url, 'NODE_OPTIONS': f"{os.environ.get('NODE_OPTIONS', '')} --require {TOOLS}/short-waits.cjs"}
+    logs, start = Path(tempfile.mkdtemp(prefix='check-')), time.time()
+    try:
+        with ThreadPoolExecutor(2 * (os.cpu_count() or 2)) as pool:
+            results = list(pool.map(lambda s: run(s, env, logs), suites))
+    finally:
+        stop()
+    for failed, name, code, took, text, log in sorted(results, key=lambda r: (not r[0], r[1])):
+        lines = [l for l in text.splitlines() if l.strip()]
+        passed = len(PASSED.findall(text))
+        count = f'{passed} check{"s" if passed > 1 else ""} passed, ' if passed else ''
+        print(f"{'FAIL' if failed else 'ok  '} {name}: exit {code}, {took:.0f}s, {count}full output in {log}")
+        if failed:
+            print('\n'.join('     ' + l[:200] for l in [l for l in lines if TELLING.search(l)][:15] + ['...'] + lines[-15:]))
+        elif len(suites) == 1:
+            print('\n'.join(lines[-60:]))
+    bad = sum(r[0] for r in results)
+    print(f'{len(results) - bad} of {len(results)} suites passed in {time.time() - start:.0f}s')
+    sys.exit(bad > 0)
+
+
+main(sys.argv[1:])
