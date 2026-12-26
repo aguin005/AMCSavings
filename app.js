@@ -2,7 +2,7 @@
   // The page and this script are cached separately, so right after an update a browser can pair
   // an old cached page with this script. Reload once to get the matching page rather than run
   // against markup this script doesn't know. Keep BUILD equal to data-build in index.html.
-  const BUILD = '23';
+  const BUILD = '25';
   try {
     if(document.documentElement.getAttribute('data-build') !== BUILD){
       // A reload has just re-checked the page with the server, so another one can't help
@@ -1765,7 +1765,7 @@
       if(!d) return '';
       return `${MONTH_LABELS[d.getMonth()]} ${d.getDate()}${d.getFullYear() === thisYear ? '' : `, ${d.getFullYear()}`}`;
     };
-    list.innerHTML = sorted.map(m => {
+    const htmls = sorted.map(m => {
       const title = m.title || 'Untitled';
       const hour = showtimeHour(m.time);
       const tint = hour === null ? null : tints[TIME_SLOTS.find(s => hour < s.until).name];
@@ -1780,7 +1780,7 @@
       const fields = [['Date', stubDate(m.date) || 'No date'], ['Time', m.time ? fmtTime(m.time) : ''], ['Seat', seatLabel(m)]]
         .filter(f => f[1]).map(([k, v]) => `<div><dt>${k}</dt><dd>${escapeHtml(v)}</dd></div>`).join('');
       return `
-      <div class="stub${String(m.id) === String(editingId) ? ' editing' : ''}" data-id="${m.id}">
+      <div class="stub" data-id="${m.id}">
         <div class="stub-main">
           <div class="stub-poster"${tintStyle} aria-hidden="true"><span>${escapeHtml(title)}</span>${picture}</div>
           <div class="stub-info">
@@ -1802,14 +1802,22 @@
         </div>
       </div>
     `;
-    }).join('');
-    // No connection: the tinted stand-in shows instead of a broken picture
-    list.querySelectorAll('.stub-poster img').forEach(img => img.addEventListener('error', () => img.remove()));
+    });
+    // A stub that has not changed stays in the page: laying out 100 of them again takes a noticeable moment
+    const kept = [], fresh = document.createElement('div');
+    [...list.children].forEach(el => {
+      const i = htmls.indexOf(el.drawnFrom, kept.length); // below the last one kept, so the order stays right
+      if(i < 0) el.remove();
+      else kept[i] = el;
+    });
+    fresh.innerHTML = htmls.filter((html, i) => !kept[i]).join('');
+    // No connection: the tinted stand-in shows instead of a broken picture, and the next redraw tries again
+    fresh.querySelectorAll('.stub-poster img').forEach(img => img.addEventListener('error', () => { img.closest('.stub').drawnFrom = ''; img.remove(); }));
 
-    list.querySelectorAll('[data-edit]').forEach(btn => {
+    fresh.querySelectorAll('[data-edit]').forEach(btn => {
       btn.addEventListener('click', () => startEdit(btn.getAttribute('data-edit')));
     });
-    list.querySelectorAll('[data-del]').forEach(btn => {
+    fresh.querySelectorAll('[data-del]').forEach(btn => {
       btn.addEventListener('click', () => {
         const id = btn.getAttribute('data-del');
         const movies = loadMovies();
@@ -1825,6 +1833,13 @@
         offerUndo(removed, index);
       });
     });
+
+    htmls.forEach((html, i) => {
+      if(kept[i]) return;
+      fresh.firstElementChild.drawnFrom = html;
+      list.insertBefore(fresh.firstElementChild, list.children[i]);
+    });
+    markEditing();
   }
 
   // Remove takes one tap, so for a few seconds it can be taken back
