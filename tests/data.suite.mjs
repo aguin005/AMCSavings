@@ -73,6 +73,36 @@ export default [
     expect((await saved(page)).map(m => m.id)).toEqual(['a', 'b']);
   }],
 
+  ['Remove, Undo and Save leave the other stubs in the page', async ({ open, expect }) => {
+    const page = await open({ movies: [...two(), mv({ id: 'c', title: 'Cedar', date: '2031-05-05' })] });
+    const others = await page.evaluateHandle(() => ['a', 'b'].map(id => document.querySelector(`.stub[data-id="${id}"]`)));
+    const shows = async (...titles) => {
+      await expect(page.locator('.stub-title')).toHaveText(titles);
+      expect(await others.evaluate(stubs => stubs.every(s => s.isConnected))).toBe(true);
+    };
+    await page.click('[aria-label="Remove Cedar"]');
+    await shows('Birch', 'Alder');
+    await page.click('.undo-toast button');
+    await shows('Birch', 'Cedar', 'Alder');
+    await page.click('[aria-label="Edit Cedar"]');
+    await page.fill('#movieTitle', 'Cypress');
+    await page.click('#addMovieBtn');
+    await shows('Birch', 'Cypress', 'Alder');
+    await page.click('[aria-label="Edit Alder"]');
+    await page.click('#addMovieBtn');
+    await shows('Birch', 'Cypress', 'Alder');
+    await expect(page.locator('.stub.editing')).toHaveCount(0);
+  }],
+
+  ['a poster that could not load is tried again at the next redraw', async ({ open, expect }) => {
+    const page = await open({ movies: [...two(), mv({ id: 'c', title: 'Cedar', posterPath: '/c.png' })] });
+    const poster = page.locator('.stub-poster img');
+    await poster.dispatchEvent('error');
+    await expect(poster).toHaveCount(0);
+    await page.click('[aria-label="Remove Alder"]');
+    await expect(poster).toHaveCount(1);
+  }],
+
   ['Export Backup downloads movies, billing and the key', async ({ open, expect }) => {
     const page = await open({ movies: two(), sub: [period('2031-08-01')], key: 'made-up-key' });
     await page.click('#settingsBtn');
