@@ -2,7 +2,7 @@
   // The page and this script are cached separately, so right after an update a browser can pair
   // an old cached page with this script. Reload once to get the matching page rather than run
   // against markup this script doesn't know. Keep BUILD equal to data-build in index.html.
-  const BUILD = '25';
+  const BUILD = '26';
   try {
     if(document.documentElement.getAttribute('data-build') !== BUILD){
       // A reload has just re-checked the page with the server, so another one can't help
@@ -2293,6 +2293,8 @@
       } else if(tap && (mode === 'wait' || mode === 'settle')) remind();
       layer.classList.remove('tk-grabbing');
       grab = null;
+      // Torn off: the page works again. The ticket itself still stops a tap, which would land on a field behind it.
+      if(mode === 'free'){ layer.style.pointerEvents = 'none'; papers[1].style.pointerEvents = 'auto'; }
     };
     layer.addEventListener('pointerup', (e) => letGo(e, true));
     layer.addEventListener('pointercancel', (e) => letGo(e, false));

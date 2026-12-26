@@ -1,5 +1,5 @@
 // Logging a movie: saving a stub, what the form refuses, and the ticket that tears
-import { saved } from './fixtures.mjs';
+import { NOW, saved } from './fixtures.mjs';
 
 export default [
   ['a filled form becomes a stub that survives a reload', async ({ open, expect }) => {
@@ -83,5 +83,24 @@ export default [
     await page.mouse.up();
     await expect(page.locator('.tk-layer')).toHaveCount(0);
     expect(await saved(page)).toHaveLength(1);
+  }],
+
+  ['once the stub is torn off, the page works while the ticket is still there', async ({ open, expect }) => {
+    const page = await open({ phone: true, motion: true });
+    await page.clock.pauseAt(NOW); // the ticket moves only in runFor, so it can't leave early on a slow machine
+    await page.fill('#moviePrice', '13.70');
+    await page.tap('#addMovieBtn');
+    await page.clock.runFor(700);
+    const box = await page.locator('.tk').boundingBox();
+    const x = box.x + box.width * 0.85, y = box.y + box.height * 0.4;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 60, y + 170, { steps: 6 });
+    await page.mouse.up();
+    await page.tap('.tk-main-part .tk-title'); // the ticket takes this tap, not the form behind it
+    await page.tap('[data-tab-btn="stubs"]');
+    await expect(page.locator('#stubsPanel')).toBeVisible();
+    await page.clock.runFor(1500);
+    await expect(page.locator('.tk-layer')).toHaveCount(0);
   }]
 ];
