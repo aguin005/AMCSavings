@@ -2,7 +2,7 @@
   // The page and this script are cached separately, so right after an update a browser can pair
   // an old cached page with this script. Reload once to get the matching page rather than run
   // against markup this script doesn't know. Keep BUILD equal to data-build in index.html.
-  const BUILD = '22';
+  const BUILD = '23';
   try {
     if(document.documentElement.getAttribute('data-build') !== BUILD){
       // A reload has just re-checked the page with the server, so another one can't help
@@ -3706,6 +3706,16 @@
   initSubDraft();
   renderPeriodEditor();
   render();
+
+  // Google drops old font addresses now and then, so when one in fonts.css fails, load Google's current list.
+  // Safari never sends the loadingerror event. The promise of a font that is not in use yet just stays open.
+  Promise.all([...document.fonts].map(f => f.loaded)).catch(() => {
+    const list = document.createElement('link');
+    // Safari holds back new parts of the page while a stylesheet loads, but not for one meant for print
+    Object.assign(list, { rel: 'stylesheet', media: 'print', onload: () => { list.media = 'all'; } });
+    list.href = 'https://fonts.googleapis.com/css2?family=Archivo+Black&family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Public+Sans:wght@400;500;600;700&display=swap';
+    document.head.append(list);
+  });
 
   // An app left open overnight can miss a billing day, so coming back to it on a new day redraws the totals
   let drawnDay = new Date().toDateString();
