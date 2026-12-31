@@ -117,6 +117,24 @@ export default [
     await expect(poster).toHaveCount(1);
   }],
 
+  ['without a connection no broken pictures show, in the lists or in Wrapped', async ({ open, expect }) => {
+    const page = await open({ key: 'made-up-key' });
+    await page.route('https://image.tmdb.org/**', route => route.abort());
+    await page.evaluate(movies => localStorage.setItem('alist_ledger_movies', JSON.stringify(movies)),
+      ['Alder', 'Birch'].map(title => mv({ title, date: '2031-06-05', posterPath: `/${title}.png` })));
+    await page.reload();
+    await page.fill('#movieTitle', 'paper');
+    await expect(page.locator('.dd-item .dd-noimg')).toHaveCount(2);
+    await page.click('.dd-item >> nth=0');
+    await expect(page.locator('#selectedMeta')).toContainText('104 min');
+    await expect(page.locator('#selectedMeta img')).toHaveCount(0);
+    await page.click('#monthChart [data-key="2031-06"]');
+    await expect(page.locator('#monthDetail .bar-detail-noposter')).toHaveCount(2);
+    await page.click('#wrappedBtn');
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('.wr-poster')).toHaveText('A');
+  }],
+
   ['Export Backup downloads movies, billing and the key', async ({ open, expect }) => {
     const page = await open({ movies: two(), sub: [period('2031-08-01')], key: 'made-up-key' });
     await page.click('#settingsBtn');

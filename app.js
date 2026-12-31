@@ -215,6 +215,19 @@
     activeIndex = -1;
   }
 
+  // A poster that can't load, as without a connection, gives way to the stand-in of a movie without one, not a
+  // broken picture (the ticket stubs and the ticket that tears do this themselves)
+  document.addEventListener('error', (e) => {
+    const img = e.target;
+    if(!img.closest || !img.closest('.dd-item, .selected-meta, .bar-detail-list, #wrapped')) return;
+    const blank = document.createElement('span');
+    blank.className = img.closest('.dd-item') ? 'dd-noimg' : img.closest('.bar-detail-list') ? 'bar-detail-noposter' : img.closest('.wr-poster') ? 'wr-poster-blank' : '';
+    blank.setAttribute('aria-hidden', 'true');
+    blank.textContent = img.dataset.initials || '';
+    if(img.closest('.selected-meta')) img.remove();
+    else img.replaceWith(blank);
+  }, true);
+
   function cancelPendingSearch(){
     clearTimeout(searchDebounce);
     searchSeq++;
@@ -3155,7 +3168,7 @@
     return { hills, tags: tags.join('') };
   }
   const initials = (name) => name.split(/\s+/).filter(Boolean).map(p => Array.from(p)[0]).slice(0, 2).join('').toUpperCase();
-  const wrPosterImg = (path) => `<img src="${TMDB_IMG_LG}${escapeHtml(path)}" alt="" loading="eager">`;
+  const wrPosterImg = (m) => `<img src="${TMDB_IMG_LG}${escapeHtml(m.posterPath)}" alt="" loading="eager" data-initials="${escapeAttr(initials(m.title || 'U'))}">`;
 
   // Each slide is { palette, layout, scene, html, anchors }; a slide only appears when the year's data has something to say
   function wrappedSlides(w, years){
@@ -3179,7 +3192,7 @@
       const when = [fmtDay(m.date), m.time ? fmtTime(m.time) : ''].filter(Boolean).join(' at ');
       slides.push({ palette: 'aqua', layout: 'center', scene: { scrim: 0 }, html: `
         <div class="wr-kicker">Your opening night</div>
-        <div class="wr-poster" data-peak="1.05" data-s="0.3">${m.posterPath ? wrPosterImg(m.posterPath) : `<span class="wr-poster-blank" aria-hidden="true">${e(initials(m.title || 'U'))}</span>`}</div>
+        <div class="wr-poster" data-peak="1.05" data-s="0.3">${m.posterPath ? wrPosterImg(m) : `<span class="wr-poster-blank" aria-hidden="true">${e(initials(m.title || 'U'))}</span>`}</div>
         <div class="wr-label">The first movie you saw in ${w.year}</div>
         <div class="wr-title wr-title-lg">${e(m.title || 'Untitled')}</div>
         <div class="wr-text">${e(when)}${m.theater ? ` · ${e(m.theater)}` : ''}</div>
@@ -3335,7 +3348,7 @@
         const rating = Number(m.rating) > 0 ? Number(m.rating).toFixed(1) : '';
         return `
         <div class="wr-card" style="--i:${i}">
-          <div class="wr-card-art">${m.posterPath ? wrPosterImg(m.posterPath) : `<span aria-hidden="true">${e(initials(m.title || '?'))}</span>`}${rating ? `<b class="wr-card-rating" aria-label="Rated ${rating}">★ ${rating}</b>` : ''}</div>
+          <div class="wr-card-art">${m.posterPath ? wrPosterImg(m) : `<span aria-hidden="true">${e(initials(m.title || '?'))}</span>`}${rating ? `<b class="wr-card-rating" aria-label="Rated ${rating}">★ ${rating}</b>` : ''}</div>
           <div class="wr-card-name">${e(m.title || 'Untitled')}</div>
           <div class="wr-card-line"><span>${day(m.date)}</span>${m.runtime ? `<b>${fmtHours(Number(m.runtime))}</b>` : ''}</div>
         </div>`;
@@ -3368,7 +3381,7 @@
         <div class="wr-twin" aria-hidden="true">
           <span class="wr-twin-you" data-peak="0.85" data-s="0.17">You</span>
           <span class="wr-twin-pct">${pct}%</span>
-          <span class="wr-twin-movie" data-peak="0.85" data-s="0.17">${m.posterPath ? wrPosterImg(m.posterPath) : `<span>${e(initials(m.title || 'U'))}</span>`}</span>
+          <span class="wr-twin-movie" data-peak="0.85" data-s="0.17">${m.posterPath ? wrPosterImg(m) : `<span>${e(initials(m.title || 'U'))}</span>`}</span>
         </div>
         <div class="wr-title wr-title-lg">${e(m.title || 'Untitled')}</div>
         <div class="wr-text">A ${pct}% match. Of your ${plural(w.count, 'movie')}, this one is the most like your year.</div>
