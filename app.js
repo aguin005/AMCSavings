@@ -117,7 +117,7 @@
     if(first || calmMotion() || !totalWatch) t.at = to;
     Object.assign(t, { to, write, begin, raf: 0 });
     write(t.at);
-    if(t.at !== to) rollTotals();
+    if(t.at !== to) queueMicrotask(rollTotals); // after whatever saved the movie has put its ticket up
     else if(begin) begin();
   }
   function rollTotals(){
@@ -192,8 +192,10 @@
       const theme = btn.getAttribute('data-theme-value');
       remember(LS_THEME, theme);
       // The whole page fades from one theme to the other together (where the browser can: Safari 18 and up)
-      if(document.startViewTransition && !calmMotion()) document.startViewTransition(() => applyTheme(theme));
-      else applyTheme(theme);
+      if(!document.startViewTransition || calmMotion()){ applyTheme(theme); return; }
+      const root = document.documentElement.classList;
+      root.add('theme-fading'); // the colors change at once under the fade
+      document.startViewTransition(() => applyTheme(theme)).finished.finally(() => root.remove('theme-fading'));
     });
   });
   applyTheme(getTheme());
@@ -1241,6 +1243,7 @@
     if(moving) tabScroll[prev] = window.scrollY;
     currentTab = id;
     document.body.dataset.activeTab = id;
+    if(moving && id === 'stubs' && !tabScroll.stubs && !opts.keepScroll) drawStubsLater();
     document.querySelectorAll('[data-tab]').forEach(el => el.classList.toggle('tab-off', el.dataset.tab !== id));
     document.querySelectorAll('[data-tab-btn]').forEach(b => {
       if(b.dataset.tabBtn === id) b.setAttribute('aria-current', 'page');
@@ -1262,6 +1265,13 @@
       el.animate([{ transform: `translateX(${x}px)` }, { transform: 'none' }], { duration: 340, easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)' });
       el.animate([{ opacity: 0.4 }, { opacity: 1 }], { duration: 140, easing: 'ease-out' });
     });
+  }
+  // A long list opens at once: the stubs far below the screen are drawn a few at a time after the slide
+  function drawStubsLater(){
+    const later = [...document.querySelectorAll('.stub')].slice(12);
+    later.forEach(stub => stub.classList.add('later'));
+    const more = () => { later.splice(0, 6).forEach(stub => stub.classList.remove('later')); if(later.length) requestAnimationFrame(more); };
+    setTimeout(more, 400);
   }
   let lensSkipClick = 0; // a drag already picked the tab, so the click that follows it is ignored
   document.querySelectorAll('[data-tab-btn]').forEach(b => b.addEventListener('click', () => {
@@ -3228,8 +3238,7 @@
   }
   function terrainResize(){
     const T = terrain;
-    const box = T.canvas.parentElement.getBoundingClientRect();
-    const W = Math.round(box.width), H = Math.round(box.height);
+    const W = T.canvas.parentElement.offsetWidth, H = T.canvas.parentElement.offsetHeight; // its full size, also while it grows
     if(!W || !H || (W === T.W && H === T.H)) return;
     T.dpr = Math.min(window.devicePixelRatio || 1, T.maxDpr);
     T.canvas.width = W * T.dpr;
@@ -3693,11 +3702,19 @@
       if(!leavingWrapped && !onWrappedStep()) history.pushState({ wrapped: true }, '');
     } else terrain.pace = pace;
     showWrappedSlide(0);
+    wrappedGrowsFromCard();
     el.querySelector('.wr-next').focus({ preventScroll: true });
+  }
+  // The story grows out of its card on the Home tab, and goes back into it (style.css moves it)
+  function wrappedGrowsFromCard(){
+    const story = $('wrapped').querySelector('.wr-story'), card = $('wrappedBtn').getBoundingClientRect();
+    const left = (window.innerWidth - story.offsetWidth) / 2, top = (window.innerHeight - story.offsetHeight) / 2;
+    story.style.transformOrigin = card.height ? `${card.left + card.width / 2 - left}px ${card.top + card.height / 2 - top}px` : '';
   }
   function closeWrapped(){
     const el = $('wrapped');
     if(!el || el.hidden) return;
+    wrappedGrowsFromCard();
     el.hidden = true;
     document.documentElement.classList.remove('wrapped-open');
     terrainStop();

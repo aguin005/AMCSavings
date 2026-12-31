@@ -89,6 +89,7 @@
     padding:0 env(safe-area-inset-right) 80px env(safe-area-inset-left); /* clear of a sideways phone's camera */
     transition:background-color 0.2s ease, color 0.2s ease;
   }
+  .theme-fading, .theme-fading *{transition:none !important;}
   a{color:var(--red);}
 
   /* Header: the title, the total on a lit cinema screen, the four stats and the Wrapped trailer */
@@ -544,9 +545,8 @@
     border-radius:18px;
     overflow:hidden;
     box-shadow:var(--shadow-sm);
-    content-visibility:auto; /* a stub below the screen costs nothing until it is scrolled to */
-    contain-intrinsic-size:auto 146px;
   }
+  .stub.later{content-visibility:auto; contain-intrinsic-size:auto 146px;} /* not drawn yet (drawStubsLater) */
   .stub-main{flex:1; min-width:0; display:flex; gap:12px; padding:14px 10px 14px 14px;}
   /* Poster, or a stand-in tinted by the time of day, in the colors Wrapped uses for it */
   .stub-poster{
@@ -1717,6 +1717,7 @@
     :is(.settings-dropdown, .title-dropdown, .pick-list, .time-panel){--folded:1;}
     :where(button):active{scale:none;}
     .undo-toast, .undo-toast[hidden]{translate:none;}
+    .wrapped{--wr-folded:1;}
     @starting-style{ .undo-toast{translate:none;} }
   }
   @media (prefers-reduced-motion: reduce){
@@ -1945,7 +1946,14 @@
     touch-action:none; /* a swipe on the story never scrolls the page behind it on iPhone */
     overscroll-behavior:contain;
   }
-  .wrapped[hidden]{display:none;}
+  .wrapped{transition:opacity 0.12s ease-out;}
+  .wr-story{transition:scale 0.42s cubic-bezier(0.2, 1.05, 0.3, 1);}
+  @starting-style{
+    .wrapped{opacity:0;}
+    .wr-story{scale:var(--wr-folded, 0.5);}
+  }
+  .wrapped[hidden]{display:none; opacity:0; pointer-events:none; transition:opacity 0.24s ease-in, display 0.24s allow-discrete;}
+  .wrapped[hidden] .wr-story{scale:var(--wr-folded, 0.5); transition:scale 0.24s ease-in;}
   :where(.wrapped) button{font-family:'Public Sans', sans-serif;} /* as the app's buttons were, without outranking the story's own */
   .wr-story{
     --wr-bg:#07070A; --wr-ink:#F5F5F7; --wr-dim:rgba(245,245,247,0.74); --wr-line:rgba(245,245,247,0.2);
@@ -2294,7 +2302,7 @@
   .wr-type strong{display:block; width:fit-content; margin-top:3px; font-family:'Archivo Black', sans-serif; font-size:24px; font-weight:400; line-height:1.12;}
   .wr-summary{display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:14px 18px; margin:16px 0 0;}
   .wr-summary dt{font-family:'IBM Plex Mono', monospace; font-size:11px; letter-spacing:0.1em; text-transform:uppercase; color:var(--wr-dim);}
-  .wr-summary dd{margin:3px 0 0; font-family:'Archivo Black', sans-serif; font-size:19px; line-height:1.15; overflow-wrap:anywhere;}
+  .wr-summary dd{display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; margin:3px 0 0; font-family:'Archivo Black', sans-serif; font-size:19px; line-height:1.15; overflow-wrap:anywhere;} /* a very long theater name never pushes the buttons off the screen */
   .wr-actions{display:flex; flex-wrap:wrap; gap:10px; margin-top:24px;}
   .wr-action{min-height:44px; padding:10px 18px; border-radius:999px; background:var(--wr-ink); color:var(--wr-bg); font-size:15px;}
   .wr-action.ghost{background:rgba(7,7,10,0.5); color:var(--wr-ink); border:2px solid rgba(245,245,247,0.6);}

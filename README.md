@@ -82,6 +82,7 @@ On a phone the app is split into four tabs along the bottom: **Home** (your savi
 
 ## What's new
 
+- **Everything moves:** buttons give under your finger, menus open from the button you tapped, and a tab slides in from its own side. When you add a movie, the torn ticket drops into the **Stubs** tab and your savings roll to their new total. Remove a stub and the others close the gap, tap a month and its panel opens under the chart, change the year and the bars grow from where they were. Wrapped opens out of its card. With Reduce Motion on, everything simply changes in place.
 - **Fixes:** a mistyped year can no longer stop the app from loading. Breaking even exactly now says so, and the count of movies left to break even is right to the cent. Merging a backup keeps this device's billing periods, totals update when you open the app on a new day, and search results no longer open over the next field.
 - **Polish:** a link to the app now shows a preview card when you share it. When you're behind, the screen tells you how many more movies would break even. Movies by Month lights up only your busiest month, the smallest labels are larger and easier to read, fades are smoother, and the Home title lines up with the other tabs.
 - **Drag to tear:** the ticket that appears when you add a movie now waits for you to drag its stub. A tap on it or beside it only gives the stub a tug and shows how to tear it, so it never disappears by mistake. The tearing sound is now on unless you turn it off in the ☰ menu.
@@ -136,7 +137,7 @@ python3 -m http.server 8000
 
 ### Testing
 
-Run `node tests/run.mjs`, which needs Node and Playwright with Chromium, installed in the project or globally. Add a word to run only the suites whose file name contains it, as in `node tests/run.mjs money`. The suites cover logging a movie, movie search, the theater, showtime and fee pickers, billing and savings, the stats charts, ticket stubs and backups, the fonts, and Wrapped, the phone tabs and the menu.
+Run `node tests/run.mjs`, which needs Node and Playwright with Chromium, installed in the project or globally. Add a word to run only the suites whose file name contains it, as in `node tests/run.mjs money`. The suites cover logging a movie, movie search, the theater, showtime and fee pickers, billing and savings, the stats charts, ticket stubs and backups, the fonts, Wrapped, the phone tabs and the menu, and what moves.
 
 Whenever `app.js` or `style.css` changes, bump these to the same new number so phones never mix an old cached file with a new one:
 - `data-build` on the `<html>` tag in `index.html`
