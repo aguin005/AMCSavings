@@ -16,6 +16,21 @@ export default [
     await expect(page.locator('#periodSummary0')).toHaveText('2 cycles · $62.80');
   }],
 
+  ['a price without a From date is not dropped with a "Saved"', async ({ open, expect }) => {
+    const page = await open();
+    await page.fill('#periodPrice0', '27.99');
+    await page.click('#saveSubBtn');
+    await expect(page.locator('#cyclesHint')).toHaveText('Not saved: pick a From date for period 1.');
+    await expect(page.locator('#periodStart0')).toBeFocused();
+    await expect(page.locator('#periodPrice0')).toHaveValue('27.99');
+    await page.fill('#periodStart0', '2031-08-01');
+    await page.click('#saveSubBtn');
+    await expect(page.locator('#statSubCost')).toHaveText('$27.99');
+    await page.fill('#periodStart0', ''); // clearing the date still removes the last period
+    await page.click('#saveSubBtn');
+    expect((await saved(page, 'subscription')).periods).toEqual([]);
+  }],
+
   ['a period that starts on the 31st is billed on the last day of a short month', async ({ open, expect }) => {
     const page = await open({ sub: [period('2031-01-31', 20)], now: '2031-06-30T12:00:00' });
     await expect(page.locator('#periodSummary0')).toHaveText('6 cycles · $120.00 · active');
@@ -80,5 +95,28 @@ export default [
     await page.clock.setFixedTime(new Date('2031-08-25T09:00:00'));
     await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow')));
     await expect(page.locator('#statSubCost')).toHaveText('$62.80');
+  }],
+
+  ['the first movie of a new year moves both charts to that year, unless another was picked', async ({ open, expect }) => {
+    const page = await open({ movies: [mv({ date: '2031-12-20' }), mv({ date: '2030-05-02' })], now: '2032-01-06T12:00:00' });
+    const years = async (...texts) => {
+      await expect(page.locator('#yearLabel')).toHaveText(texts[0]);
+      await expect(page.locator('#savingsYearLabel')).toHaveText(texts[1]);
+    };
+    const add = async () => {
+      await page.fill('#movieDate', '2032-01-06');
+      await page.fill('#moviePrice', '9.40');
+      await page.click('#addMovieBtn');
+      await page.keyboard.press('Escape');
+    };
+    await years('2031 · 1 movie', '2031');
+    await add();
+    await years('2032 · 1 movie', '2032');
+    await page.click('#yearPrevBtn');
+    await page.click('#savingsPrevBtn');
+    await add();
+    await years('2031 · 1 movie', '2031');
+    await page.click('#yearNextBtn');
+    await years('2032 · 2 movies', '2031');
   }]
 ];

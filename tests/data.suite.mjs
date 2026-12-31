@@ -28,6 +28,20 @@ export default [
     await expect(outlined).toHaveText(['Birch']);
   }],
 
+  ['a large price fits on its stub', async ({ open, expect }) => {
+    const page = await open({ phone: true, movies: [mv({ price: 12345.67 }), mv({ price: 9.4 })] });
+    for(const width of [390, 320]){
+      await page.setViewportSize({ width, height: 700 });
+      await page.tap('[data-tab-btn="stubs"]');
+      const sizes = await page.evaluate(() => [...document.querySelectorAll('.stub-amount')].map(box => {
+        const range = document.createRange();
+        range.selectNodeContents(box.querySelector('.val'));
+        return Math.round(box.clientWidth - range.getBoundingClientRect().width);
+      }));
+      expect(Math.min(...sizes)).toBeGreaterThanOrEqual(0);
+    }
+  }],
+
   ['a redraw makes no new formatter per price or date', async ({ open, expect }) => {
     const page = await open({ movies: [mv({ id: 'a', title: 'Alder', date: '2031-04-02', price: 1234.5, fee: 1 }), mv({ id: 'b', title: 'Birch', date: '2029-09-09', price: 7 }), mv({ id: 'c', title: 'Cedar' })] });
     await page.evaluate(() => {
@@ -103,6 +117,24 @@ export default [
     await expect(poster).toHaveCount(1);
   }],
 
+  ['without a connection no broken pictures show, in the lists or in Wrapped', async ({ open, expect }) => {
+    const page = await open({ key: 'made-up-key' });
+    await page.route('https://image.tmdb.org/**', route => route.abort());
+    await page.evaluate(movies => localStorage.setItem('alist_ledger_movies', JSON.stringify(movies)),
+      ['Alder', 'Birch'].map(title => mv({ title, date: '2031-06-05', posterPath: `/${title}.png` })));
+    await page.reload();
+    await page.fill('#movieTitle', 'paper');
+    await expect(page.locator('.dd-item .dd-noimg')).toHaveCount(2);
+    await page.click('.dd-item >> nth=0');
+    await expect(page.locator('#selectedMeta')).toContainText('104 min');
+    await expect(page.locator('#selectedMeta img')).toHaveCount(0);
+    await page.click('#monthChart [data-key="2031-06"]');
+    await expect(page.locator('#monthDetail .bar-detail-noposter')).toHaveCount(2);
+    await page.click('#wrappedBtn');
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('.wr-poster')).toHaveText('A');
+  }],
+
   ['Export Backup downloads movies, billing and the key', async ({ open, expect }) => {
     const page = await open({ movies: two(), sub: [period('2031-08-01')], key: 'made-up-key' });
     await page.click('#settingsBtn');
@@ -137,6 +169,33 @@ export default [
     await expect(page.locator('.stub-title')).toHaveText(['Cedar']);
     await expect(page.locator('#statSubCost')).toHaveText('$26.00');
     await expect(page.locator('#tmdbKey')).toHaveValue('from-backup');
+  }],
+
+  ['the tabs work with the menu open, right after an import', async ({ open, expect }) => {
+    const page = await open({ phone: true, movies: two(), sub: [period('2031-07-01')] });
+    await page.tap('#settingsBtn');
+    await page.setInputFiles('#importFile', { name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) });
+    await page.tap('[data-import="replace"]');
+    await expect(page.locator('#dataStatus')).toContainText('Imported.');
+    for(const tab of ['stubs', 'stats', 'savings', 'home']){
+      if(!await page.locator('#settingsDropdown').isVisible()) await page.tap('#settingsBtn');
+      await page.tap(`[data-tab-btn="${tab}"]`);
+      await expect(page.locator('body')).toHaveAttribute('data-active-tab', tab);
+      await expect(page.locator('#settingsDropdown')).toBeHidden();
+    }
+  }],
+
+  ['a backup there is no room for leaves everything as it was', async ({ open, expect }) => {
+    const page = await open({ movies: two(), sub: [period('2031-07-01')] });
+    await importBackup(page, backup);
+    await page.evaluate(() => {
+      const plain = Storage.prototype.setItem;
+      Storage.prototype.setItem = function(k, v){ if(k.endsWith('subscription')) throw new DOMException('full', 'QuotaExceededError'); return plain.call(this, k, v); };
+    });
+    await page.click('[data-import="replace"]');
+    await expect(page.locator('#dataStatus')).toContainText('no room left');
+    expect((await saved(page)).map(m => m.title)).toEqual(['Alder', 'Birch']);
+    await expect(page.locator('[data-import="replace"]')).toBeVisible();
   }],
 
   ['a file that is not a backup is turned away', async ({ open, expect }) => {

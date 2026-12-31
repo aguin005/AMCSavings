@@ -582,7 +582,7 @@
   .stub-amount::before{top:-9px;}
   .stub-amount::after{bottom:-9px;}
   .stub-admit{font-size:11px; font-weight:600; letter-spacing:0.14em; text-transform:uppercase; color:var(--red);}
-  .stub-amount .val{font-family:'Barlow Condensed', sans-serif; font-size:24px; font-weight:700; line-height:1.05; color:var(--ink);}
+  .stub-amount .val{font-family:'Barlow Condensed', sans-serif; font-size:min(24px, calc(var(--price-w, 175px) / var(--len, 6))); font-weight:700; line-height:1.05; color:var(--ink);}
   .stub-fee-note{font-size:11px; line-height:1.2; color:var(--ink-faint);}
   .stub-barcode{
     width:52px; height:16px;
@@ -662,6 +662,7 @@
     padding-top:22px;
     background:linear-gradient(var(--chart-base), var(--chart-base)) left bottom 21px / 100% 1px no-repeat;
   }
+  .month-chart:has(.empty-state){display:block; height:auto; padding-top:0; background:none;} /* no baseline through the words */
   .month-bar-col{
     flex:1;
     min-width:0;
@@ -687,10 +688,12 @@
   .month-bar{
     width:100%;
     max-width:24px;
+    height:2%;
     background:var(--bar);
     border-radius:4px 4px 0 0;
     transition:height 0.25s ease, opacity 0.15s ease;
   }
+  .month-bar[style]{height:max(6%, (100% - 42px) * var(--share));} /* 42px: the count above and the label below */
   .month-bar-label{
     height:21px;
     padding-top:7px;
@@ -1479,7 +1482,7 @@
   }
   @media (max-width: 359px){
     #boxOfficePanel > .row-2{grid-template-columns:minmax(0,1fr); gap:0;} /* Date seen and Showtime each get a full row */
-    .stub-amount{width:80px;}
+    .stub-amount{width:80px; --price-w:145px;}
     .stub-main{gap:10px; padding-left:12px;}
     .stub-poster{width:54px; height:82px;}
   }
@@ -1625,6 +1628,10 @@
     .tab-btn:focus-visible{outline:2px solid var(--red); outline-offset:-2px;}
     /* Toasts, lists and pop-up panels stay above the bar */
     .undo-toast{bottom:calc(var(--tabbar-gap) + var(--tabbar-h) + 10px);}
+    .settings-dropdown{ /* the menu ends above the tab bar, so the tabs work while it is open */
+      max-height:calc(100vh - 78px - var(--tabbar-gap) - var(--tabbar-h));
+      max-height:calc(100dvh - 78px - var(--tabbar-gap) - var(--tabbar-h));
+    }
     .time-panel, .bar-detail{scroll-margin-bottom:calc(var(--tabbar-gap) + var(--tabbar-h) + 12px);}
     /* The Home tab ends just under the form, so the showtime and fee panels open upward, over the fields above */
     .time-panel{top:auto; bottom:calc(100% + 4px); scroll-margin-top:12px;}

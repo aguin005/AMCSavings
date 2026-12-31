@@ -2,7 +2,7 @@
   // The page and this script are cached separately, so right after an update a browser can pair
   // an old cached page with this script. Reload once to get the matching page rather than run
   // against markup this script doesn't know. Keep BUILD equal to data-build in index.html.
-  const BUILD = '26';
+  const BUILD = '27';
   try {
     if(document.documentElement.getAttribute('data-build') !== BUILD){
       // A reload has just re-checked the page with the server, so another one can't help
@@ -24,6 +24,22 @@
   const TMDB_BASE = 'https://api.themoviedb.org/3';
   const TMDB_IMG = 'https://image.tmdb.org/t/p/w200';
   const DEFAULT_MONTHLY_PRICE = 23.95;
+
+  // A browser set to block all cookies refuses even to read saved data. The app then runs from memory and says so.
+  let store, storeOff = false;
+  try { (store = window.localStorage).getItem(LS_MOVIES); }
+  catch(e){
+    const memory = new Map();
+    storeOff = true;
+    store = { getItem: (k) => memory.has(k) ? memory.get(k) : null, setItem: (k, v) => memory.set(k, v) };
+  }
+  const STORE_OFF = 'This browser is blocking saved data, so your movies are gone when you close this page. Allow cookies for this site to keep them.';
+  const STORE_FULL = 'Not saved: this browser has no room left for more. Free up some space and try again.';
+  // Returns false when there is no room left
+  function remember(key, value){
+    try { store.setItem(key, value); return true; }
+    catch(e){ return false; }
+  }
 
   const $ = (id) => document.getElementById(id);
   const MONEY = new Intl.NumberFormat('en-US', {minimumFractionDigits:2, maximumFractionDigits:2});
@@ -56,7 +72,7 @@
   let seatTheaterKey = null;    // theater currently shown in the seat heatmap
   let subDraft = [];            // billing periods being edited, saved on "Save Subscription Info"
 
-  function getTmdbKey(){ return (localStorage.getItem(LS_KEY) || '').trim(); }
+  function getTmdbKey(){ return (store.getItem(LS_KEY) || '').trim(); }
 
   $('settingsBtn').addEventListener('click', () => {
     const dd = $('settingsDropdown');
@@ -77,7 +93,7 @@
   document.addEventListener('keydown', (e) => { if(e.key === 'Escape') closeSettings(true); });
 
   function getTheme(){
-    const stored = localStorage.getItem(LS_THEME);
+    const stored = store.getItem(LS_THEME);
     return stored === 'dark' ? 'dark' : 'light'; // light is the default
   }
   function applyTheme(theme){
@@ -93,15 +109,14 @@
   document.querySelectorAll('#themeToggle .theme-toggle-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       const theme = btn.getAttribute('data-theme-value');
-      localStorage.setItem(LS_THEME, theme);
+      remember(LS_THEME, theme);
       applyTheme(theme);
     });
   });
   applyTheme(getTheme());
 
   $('saveKeyBtn').addEventListener('click', () => {
-    localStorage.setItem(LS_KEY, $('tmdbKey').value.trim());
-    $('saveKeyBtn').textContent = 'Saved ✓';
+    $('saveKeyBtn').textContent = remember(LS_KEY, $('tmdbKey').value.trim()) ? 'Saved ✓' : 'No room left';
     setTimeout(() => $('saveKeyBtn').textContent = 'Save Key', 1200);
   });
   (function initKeyField(){ $('tmdbKey').value = getTmdbKey(); })();
@@ -116,11 +131,11 @@
     try {
       res = await fetch(url);
     } catch(networkErr){
-      throw new Error('NETWORK: could not reach TMDB — check your connection, or an ad-blocker/privacy extension may be blocking the request.');
+      throw new Error('NETWORK: Could not reach TMDB. Check your connection, or an ad blocker may be stopping the search.');
     }
     if(!res.ok){
       if(res.status === 401){
-        throw new Error('AUTH: TMDB rejected the API key (401 Unauthorized). Double-check the key saved below, or it may not be active yet.');
+        throw new Error('AUTH: TMDB rejected the API key. Check the key in the ☰ menu, or it may not be active yet.');
       }
       throw new Error(`HTTP: TMDB returned an error (status ${res.status}).`);
     }
@@ -169,7 +184,7 @@
     if(!results.length){
       dd.innerHTML = getTmdbKey()
         ? '<div class="dd-empty">No matches found.</div>'
-        : '<div class="dd-empty">Add a TMDB API key below to enable search.</div>';
+        : '<div class="dd-empty">Add a TMDB API key in the ☰ menu to search for movies.</div>';
       dd.classList.add('open');
       return;
     }
@@ -199,6 +214,19 @@
     activeSuggestions = []; // so Enter can't pick a suggestion that is no longer shown
     activeIndex = -1;
   }
+
+  // A poster that can't load, as without a connection, gives way to the stand-in of a movie without one, not a
+  // broken picture (the ticket stubs and the ticket that tears do this themselves)
+  document.addEventListener('error', (e) => {
+    const img = e.target;
+    if(!img.closest || !img.closest('.dd-item, .selected-meta, .bar-detail-list, #wrapped')) return;
+    const blank = document.createElement('span');
+    blank.className = img.closest('.dd-item') ? 'dd-noimg' : img.closest('.bar-detail-list') ? 'bar-detail-noposter' : img.closest('.wr-poster') ? 'wr-poster-blank' : '';
+    blank.setAttribute('aria-hidden', 'true');
+    blank.textContent = img.dataset.initials || '';
+    if(img.closest('.selected-meta')) img.remove();
+    else img.replaceWith(blank);
+  }, true);
 
   function cancelPendingSearch(){
     clearTimeout(searchDebounce);
@@ -296,14 +324,19 @@
     const dd = $('titleDropdown');
     if(!dd.classList.contains('open')) return;
     const items = dd.querySelectorAll('.dd-item');
+    const showActive = () => {
+      items.forEach((el,i) => el.classList.toggle('active', i === activeIndex));
+      const el = items[activeIndex];
+      if(el) dd.scrollTop = Math.min(el.offsetTop, Math.max(dd.scrollTop, el.offsetTop + el.offsetHeight - dd.clientHeight)); // the list scrolls, not the page
+    };
     if(e.key === 'ArrowDown'){
       e.preventDefault();
       activeIndex = Math.min(activeIndex + 1, items.length - 1);
-      items.forEach((el,i) => el.classList.toggle('active', i === activeIndex));
+      showActive();
     } else if(e.key === 'ArrowUp'){
       e.preventDefault();
       activeIndex = Math.max(activeIndex - 1, 0);
-      items.forEach((el,i) => el.classList.toggle('active', i === activeIndex));
+      showActive();
     } else if(e.key === 'Enter' && activeIndex >= 0){
       e.preventDefault();
       selectSuggestion(activeIndex);
@@ -378,15 +411,15 @@
   $('seatRow').addEventListener('change', splitSeatInput);
 
   function loadMovies(){
-    try { return JSON.parse(localStorage.getItem(LS_MOVIES)) || []; }
+    try { return JSON.parse(store.getItem(LS_MOVIES)) || []; }
     catch(e){ return []; }
   }
   function saveMovies(movies){
-    localStorage.setItem(LS_MOVIES, JSON.stringify(movies));
+    return remember(LS_MOVIES, JSON.stringify(movies));
   }
   function loadSub(){
     let raw;
-    try { raw = JSON.parse(localStorage.getItem(LS_SUB)); }
+    try { raw = JSON.parse(store.getItem(LS_SUB)); }
     catch(e){ raw = null; }
     return subFromRaw(raw);
   }
@@ -399,7 +432,7 @@
     return { periods: [] };
   }
   function saveSub(sub){
-    localStorage.setItem(LS_SUB, JSON.stringify(sub));
+    return remember(LS_SUB, JSON.stringify(sub));
   }
 
   // Parses YYYY-MM-DD as a local date (new Date('YYYY-MM-DD') would read it as UTC midnight).
@@ -497,7 +530,9 @@
 
     list.querySelectorAll('[data-field]').forEach(input => {
       input.addEventListener('input', () => {
-        subDraft[Number(input.getAttribute('data-index'))][input.getAttribute('data-field')] = input.value;
+        const p = subDraft[Number(input.getAttribute('data-index'))], field = input.getAttribute('data-field');
+        p[field] = input.value;
+        p.priced = field === 'price'; // clearing the dates of a period is how the last one is removed, so that doesn't count
         updatePeriodSummaries();
       });
     });
@@ -1222,9 +1257,10 @@
   };
 
   // One chart column. A column with movies is a button; the whole column, not just the bar, is its target.
-  function barColumn(chart, key, count, heightPct, barClass, axisLabel, labelClass, name, peak){
+  // share is the bar's part of the tallest one, 0 to 1; the CSS turns it into a height that leaves room for the count
+  function barColumn(chart, key, count, share, barClass, axisLabel, labelClass, name, peak){
     const inner = `<div class="month-bar-count">${count || ''}</div>
-        <div class="month-bar${barClass}" style="height:${heightPct}%"></div>
+        <div class="month-bar${barClass}"${count ? ` style="--share:${share}"` : ''}></div>
         <div class="month-bar-label${labelClass}">${axisLabel}</div>`;
     return count
       ? `<button type="button" class="month-bar-col bar-hit${peak ? ' peak' : ''}" data-chart="${chart}" data-key="${key}" aria-expanded="false"
@@ -1364,6 +1400,7 @@
   window.addEventListener('scroll', () => { if(tipFor) hideBarTip(); }, { passive: true });
 
   let selectedYear = null; // currently displayed year in the month chart
+  let pickedYear = null;   // the year chosen with the arrows; without one the newest year shows, also when it changes
 
   function computeYearData(movies){
     const byYear = {};
@@ -1389,7 +1426,7 @@
     barCharts.month.bars = new Map();
 
     if(years.length === 0){
-      $('monthChart').innerHTML = '<div class="empty-state">No dated movies logged yet — add a "date seen" to see this chart.</div>';
+      $('monthChart').innerHTML = '<div class="empty-state">No dated movies logged yet. Add a "date seen" to see this chart.</div>';
       $('yearLabel').textContent = '—';
       nav.style.display = 'none';
       selectedYear = null;
@@ -1397,20 +1434,17 @@
       return;
     }
 
-    if(selectedYear === null || !years.includes(selectedYear)){
-      selectedYear = years[0]; // default to most recent year with data
-    }
+    selectedYear = years.includes(pickedYear) ? pickedYear : years[0]; // default to most recent year with data
     const idx = years.indexOf(selectedYear);
     const counts = byYear[selectedYear];
     const total = counts.reduce((s, c) => s + c, 0);
     const max = Math.max(...counts, 1);
 
     $('monthChart').innerHTML = counts.map((c, i) => {
-      const heightPct = c > 0 ? Math.max((c / max) * 100, 6) : 2;
       const key = `${selectedYear}-${String(i + 1).padStart(2, '0')}`;
       const name = `${MONTH_NAMES[i]} ${selectedYear}`;
       if(c) barCharts.month.bars.set(key, { label: name, phrase: `in ${name}`, movies: newestFirst(lists[selectedYear][i]) });
-      return barColumn('month', key, c, heightPct, c === max ? '' : ' muted', MONTH_LABELS[i], '', name, c === max);
+      return barColumn('month', key, c, c / max, c === max ? '' : ' muted', MONTH_LABELS[i], '', name, c === max);
     }).join('');
     applyBarSelection('month');
 
@@ -1426,7 +1460,7 @@
     const { years } = computeYearData(loadMovies());
     const idx = years.indexOf(selectedYear);
     if(idx < years.length - 1){
-      selectedYear = years[idx + 1];
+      pickedYear = years[idx + 1];
       renderMonthChart(loadMovies());
     }
   });
@@ -1434,7 +1468,7 @@
     const { years } = computeYearData(loadMovies());
     const idx = years.indexOf(selectedYear);
     if(idx > 0){
-      selectedYear = years[idx - 1];
+      pickedYear = idx > 1 ? years[idx - 1] : null;
       renderMonthChart(loadMovies());
     }
   });
@@ -1442,6 +1476,7 @@
   // Savings by Month: each month's ticket value minus the membership bills dated in it.
   // Bars above the zero line are months you came out ahead, below it months the membership cost more.
   let savingsYear = null; // year shown in the savings chart
+  let pickedSavingsYear = null; // like pickedYear
   const signedMoney = (n) => `${n > 0 ? '+' : n < 0 ? '-' : ''}${fmtMoney(Math.abs(n))}`;
   const signedWhole = (n) => `${n > 0 ? '+' : n < 0 ? '-' : ''}$${Math.round(Math.abs(n)).toLocaleString('en-US')}`;
 
@@ -1493,7 +1528,7 @@
   function renderSavingsChart(movies, periods){
     const box = $('savingsChart');
     if(!box) return; // an older cached page without this panel
-    const { years, year, months } = computeSavings(movies, periods, savingsYear);
+    const { years, year, months } = computeSavings(movies, periods, pickedSavingsYear);
     savingsYear = year;
     barCharts.savings.bars = new Map();
     const nav = $('savingsNav');
@@ -1576,7 +1611,7 @@
       const { years } = computeSavings(loadMovies(), loadSub().periods, savingsYear);
       const next = years[years.indexOf(savingsYear) + step];
       if(next === undefined) return;
-      savingsYear = next;
+      pickedSavingsYear = next === years[0] ? null : next;
       renderSavingsChart(loadMovies(), loadSub().periods);
     });
   });
@@ -1645,11 +1680,10 @@
     let cols = '';
     for(let h = first; h <= last; h++){
       const c = counts[h] || 0;
-      const heightPct = c > 0 ? Math.max((c / peakCount) * 100, 6) : 2;
       const hh = h % 24;
       const name = `Between ${fmtHourSpan(h)}`;
       if(c) barCharts.hour.bars.set(String(h), { label: name, phrase: `between ${fmtHourSpan(h)}`, movies: newestFirst(byHour[h]) });
-      cols += barColumn('hour', h, c, heightPct, c === peakCount ? '' : ' muted', `${hh % 12 || 12}${hh < 12 ? 'a' : 'p'}`, (h - first) % 2 ? ' alt' : '', name, c === peakCount);
+      cols += barColumn('hour', h, c, c / peakCount, c === peakCount ? '' : ' muted', `${hh % 12 || 12}${hh < 12 ? 'a' : 'p'}`, (h - first) % 2 ? ' alt' : '', name, c === peakCount);
     }
 
     const missing = movies.length - hours.length;
@@ -1777,6 +1811,7 @@
       if(m.director) metaBits.push(`Dir. ${m.director}`);
       if(m.genres && m.genres.length) metaBits.push(m.genres.join(', '));
       const meta = escapeHtml(metaBits.join(' \u00B7 '));
+      const amount = fmtMoney(Number(m.price || 0) + Number(m.fee || 0)); // its length sizes it, so a long one fits the stub
       const fields = [['Date', stubDate(m.date) || 'No date'], ['Time', m.time ? fmtTime(m.time) : ''], ['Seat', seatLabel(m)]]
         .filter(f => f[1]).map(([k, v]) => `<div><dt>${k}</dt><dd>${escapeHtml(v)}</dd></div>`).join('');
       return `
@@ -1792,7 +1827,7 @@
         </div>
         <div class="stub-amount">
           <span class="stub-admit">Admit one</span>
-          <span class="val">${fmtMoney(Number(m.price || 0) + Number(m.fee || 0))}</span>
+          <span class="val" style="--len:${amount.length}">${amount}</span>
           ${m.fee ? `<span class="stub-fee-note">incl. ${fmtMoney(Number(m.fee))} fee</span>` : ''}
           <span class="stub-barcode" aria-hidden="true"></span>
           <div class="stub-actions">
@@ -1964,7 +1999,7 @@
   // The sound is opt-in (Ticket Tear Sound in the menu); a phone gives haptic taps as the paper gives.
   // With Reduce Motion the ticket fades in, splits in two, and fades out.
   const LS_SOUND = 'alist_ledger_sound';
-  const tkSoundOn = () => localStorage.getItem(LS_SOUND) !== 'off'; // on unless turned off in the menu
+  const tkSoundOn = () => store.getItem(LS_SOUND) !== 'off'; // on unless turned off in the menu
   const tkRand = (a, b) => a + Math.random() * (b - a);
   const tkEaseOutBack = (u) => { const c1 = 1.15, c3 = c1 + 1; return 1 + c3 * (u - 1) ** 3 + c1 * (u - 1) ** 2; };
   const tkEaseOutCubic = (u) => 1 - (1 - u) ** 3;
@@ -2387,7 +2422,7 @@
   }
   document.querySelectorAll('#soundToggle .theme-toggle-btn').forEach(btn => {
     btn.addEventListener('click', () => {
-      localStorage.setItem(LS_SOUND, btn.dataset.soundValue);
+      remember(LS_SOUND, btn.dataset.soundValue);
       applySoundSetting();
       if(btn.dataset.soundValue === 'on') tkTearSound([{ t0: 0, t1: 60 }, { t0: 100, t1: 150 }, { t0: 180, t1: 220 }], 330);
     });
@@ -2402,7 +2437,7 @@
     const title = $('movieTitle').value.trim();
     const date = $('movieDate').value;
     const time = $('movieTime').value;
-    const price = parseFloat($('moviePrice').value);
+    const price = toCents(parseFloat($('moviePrice').value));
     const fee = parseFloat($('movieFee').value) || 0;
     const theater = $('movieTheater').value.trim().replace(/\s+/g, ' ');
 
@@ -2459,7 +2494,7 @@
     const existingIndex = editingId ? movies.findIndex(m => String(m.id) === String(editingId)) : -1;
     if(existingIndex >= 0) movies[existingIndex] = entry;
     else movies.push(entry);
-    saveMovies(movies);
+    if(!saveMovies(movies)){ showFormError(STORE_FULL); return; }
     lastSaveAt = Date.now();
 
     // The theater stays filled in, since the next movie is usually at the same place
@@ -2471,11 +2506,21 @@
     else $('movieTitle').focus();
     render();
     flashSubmit(wasEditing ? 'Saved ✓' : 'Added ✓');
+    if(storeOff) showFormError(STORE_OFF);
     if(!wasEditing) playTicketTear(entry, movies.length);
   });
 
   $('saveSubBtn').addEventListener('click', () => {
-    saveSub({ periods: normalizePeriods(subDraft) });
+    // A price typed without a From date would be dropped, so ask for the date instead of saying "Saved"
+    const undated = subDraft.findIndex(p => p.priced && !p.start && !p.end);
+    if(undated >= 0) $(`periodStart${undated}`).focus();
+    const problem = undated >= 0 ? `Not saved: pick a From date for period ${undated + 1}.`
+      : saveSub({ periods: normalizePeriods(subDraft) }) ? '' : STORE_FULL;
+    if(problem){
+      $('cyclesHint').textContent = problem;
+      $('cyclesHint').classList.add('hint-warn');
+      return;
+    }
     initSubDraft();
     renderPeriodEditor();
     render();
@@ -3122,8 +3167,8 @@
     });
     return { hills, tags: tags.join('') };
   }
-  const initials = (name) => name.split(/\s+/).filter(Boolean).map(p => p[0]).slice(0, 2).join('').toUpperCase();
-  const wrPosterImg = (path) => `<img src="${TMDB_IMG_LG}${escapeHtml(path)}" alt="" loading="eager">`;
+  const initials = (name) => name.split(/\s+/).filter(Boolean).map(p => Array.from(p)[0]).slice(0, 2).join('').toUpperCase();
+  const wrPosterImg = (m) => `<img src="${TMDB_IMG_LG}${escapeHtml(m.posterPath)}" alt="" loading="eager" data-initials="${escapeAttr(initials(m.title || 'U'))}">`;
 
   // Each slide is { palette, layout, scene, html, anchors }; a slide only appears when the year's data has something to say
   function wrappedSlides(w, years){
@@ -3147,7 +3192,7 @@
       const when = [fmtDay(m.date), m.time ? fmtTime(m.time) : ''].filter(Boolean).join(' at ');
       slides.push({ palette: 'aqua', layout: 'center', scene: { scrim: 0 }, html: `
         <div class="wr-kicker">Your opening night</div>
-        <div class="wr-poster" data-peak="1.05" data-s="0.3">${m.posterPath ? wrPosterImg(m.posterPath) : `<span class="wr-poster-blank" aria-hidden="true">${e(initials(m.title || 'U'))}</span>`}</div>
+        <div class="wr-poster" data-peak="1.05" data-s="0.3">${m.posterPath ? wrPosterImg(m) : `<span class="wr-poster-blank" aria-hidden="true">${e(initials(m.title || 'U'))}</span>`}</div>
         <div class="wr-label">The first movie you saw in ${w.year}</div>
         <div class="wr-title wr-title-lg">${e(m.title || 'Untitled')}</div>
         <div class="wr-text">${e(when)}${m.theater ? ` · ${e(m.theater)}` : ''}</div>
@@ -3303,7 +3348,7 @@
         const rating = Number(m.rating) > 0 ? Number(m.rating).toFixed(1) : '';
         return `
         <div class="wr-card" style="--i:${i}">
-          <div class="wr-card-art">${m.posterPath ? wrPosterImg(m.posterPath) : `<span aria-hidden="true">${e(initials(m.title || '?'))}</span>`}${rating ? `<b class="wr-card-rating" aria-label="Rated ${rating}">★ ${rating}</b>` : ''}</div>
+          <div class="wr-card-art">${m.posterPath ? wrPosterImg(m) : `<span aria-hidden="true">${e(initials(m.title || '?'))}</span>`}${rating ? `<b class="wr-card-rating" aria-label="Rated ${rating}">★ ${rating}</b>` : ''}</div>
           <div class="wr-card-name">${e(m.title || 'Untitled')}</div>
           <div class="wr-card-line"><span>${day(m.date)}</span>${m.runtime ? `<b>${fmtHours(Number(m.runtime))}</b>` : ''}</div>
         </div>`;
@@ -3336,7 +3381,7 @@
         <div class="wr-twin" aria-hidden="true">
           <span class="wr-twin-you" data-peak="0.85" data-s="0.17">You</span>
           <span class="wr-twin-pct">${pct}%</span>
-          <span class="wr-twin-movie" data-peak="0.85" data-s="0.17">${m.posterPath ? wrPosterImg(m.posterPath) : `<span>${e(initials(m.title || 'U'))}</span>`}</span>
+          <span class="wr-twin-movie" data-peak="0.85" data-s="0.17">${m.posterPath ? wrPosterImg(m) : `<span>${e(initials(m.title || 'U'))}</span>`}</span>
         </div>
         <div class="wr-title wr-title-lg">${e(m.title || 'Untitled')}</div>
         <div class="wr-text">A ${pct}% match. Of your ${plural(w.count, 'movie')}, this one is the most like your year.</div>
@@ -3448,6 +3493,15 @@
     return el;
   }
 
+  // Opening Wrapped adds a step to the browser's history, so a phone's back button closes it instead of leaving the
+  // app. Closing it any other way takes that step back out.
+  let leavingWrapped = false;
+  const onWrappedStep = () => Boolean(history.state && history.state.wrapped);
+  window.addEventListener('popstate', () => {
+    if(!leavingWrapped){ closeWrapped(); return; }
+    leavingWrapped = false;
+    if(wrapped) history.pushState({ wrapped: true }, ''); // opened again before the step was gone
+  });
   function openWrapped(year){
     const years = wrappedYears(loadMovies());
     if(!years.length) return;
@@ -3461,6 +3515,7 @@
       el.hidden = false;
       document.documentElement.classList.add('wrapped-open');
       terrainStart(pace);
+      if(!leavingWrapped && !onWrappedStep()) history.pushState({ wrapped: true }, '');
     } else terrain.pace = pace;
     showWrappedSlide(0);
     el.querySelector('.wr-next').focus({ preventScroll: true });
@@ -3474,6 +3529,7 @@
     wrapped = null;
     btnLandRun();
     if($('wrappedBtn')) $('wrappedBtn').focus({ preventScroll: true });
+    if(onWrappedStep() && !leavingWrapped){ leavingWrapped = true; history.back(); }
   }
 
   function showWrappedSlide(i){
@@ -3723,6 +3779,7 @@
   initSubDraft();
   renderPeriodEditor();
   render();
+  if(storeOff) showFormError(STORE_OFF);
 
   // Google drops old font addresses now and then, so when one in style.css fails, load Google's current list.
   // Safari never sends the loadingerror event. The promise of a font that is not in use yet just stays open.
@@ -3927,9 +3984,12 @@
       const mine = loadSub().periods, bills = (list) => list.some(p => parseDate(p.start));
       if(bills(mine) || !bills(periods)) periods = mine;
     }
-    saveMovies(movies);
-    saveSub({ periods });
-    if(b.tmdbKey && (mode === 'replace' || !getTmdbKey())) localStorage.setItem(LS_KEY, b.tmdbKey);
+    if(!saveMovies(movies) || !saveSub({ periods })){
+      saveMovies(localMovies); // back to what fit before, so half a backup is never left behind
+      setDataStatus(STORE_FULL, true);
+      return;
+    }
+    if(b.tmdbKey && (mode === 'replace' || !getTmdbKey())) remember(LS_KEY, b.tmdbKey);
 
     pendingImport = null;
     renderImportReview();

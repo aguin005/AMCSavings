@@ -55,9 +55,21 @@ export default [
     await expect(map.locator('.seat-caption')).toContainText('Quillfeather 9 · 1 seat logged · rows A-B, seats 1-3');
   }],
 
+  ['a bar is as tall as its share of the busiest one', async ({ open, expect }) => {
+    const at = (month, count, time) => Array.from({ length: count }, () => mv({ date: `2031-0${month}-05`, time }));
+    const page = await open({ movies: [...at(1, 10, '19:00'), ...at(2, 8, '16:00'), ...at(3, 5, '13:00')] });
+    const parts = (chart, ...keys) => page.evaluate(([chart, keys]) => {
+      const [top, ...rest] = keys.map(k => document.querySelector(`[data-chart="${chart}"][data-key="${k}"] .month-bar`).getBoundingClientRect().height);
+      return rest.map(h => Math.round((h / top) * 100));
+    }, [chart, keys]);
+    expect(await parts('month', '2031-01', '2031-02', '2031-03')).toEqual([80, 50]);
+    expect(await parts('hour', '19', '16', '13')).toEqual([80, 50]);
+  }],
+
   ['with nothing logged every panel says what to do', async ({ open, expect }) => {
     const page = await open();
     await expect(page.locator('#monthChart')).toContainText('No dated movies logged yet');
+    await expect(page.locator('#monthChart')).toHaveCSS('background-image', 'none'); // no baseline through the words
     await expect(page.locator('#showtimeStats')).toContainText('Add a showtime');
     await expect(page.locator('#locationStats')).toContainText('Log a movie with its theater');
     await expect(page.locator('#seatMap')).toContainText('Add the row and seat number');
