@@ -3493,6 +3493,15 @@
     return el;
   }
 
+  // Opening Wrapped adds a step to the browser's history, so a phone's back button closes it instead of leaving the
+  // app. Closing it any other way takes that step back out.
+  let leavingWrapped = false;
+  const onWrappedStep = () => Boolean(history.state && history.state.wrapped);
+  window.addEventListener('popstate', () => {
+    if(!leavingWrapped){ closeWrapped(); return; }
+    leavingWrapped = false;
+    if(wrapped) history.pushState({ wrapped: true }, ''); // opened again before the step was gone
+  });
   function openWrapped(year){
     const years = wrappedYears(loadMovies());
     if(!years.length) return;
@@ -3506,6 +3515,7 @@
       el.hidden = false;
       document.documentElement.classList.add('wrapped-open');
       terrainStart(pace);
+      if(!leavingWrapped && !onWrappedStep()) history.pushState({ wrapped: true }, '');
     } else terrain.pace = pace;
     showWrappedSlide(0);
     el.querySelector('.wr-next').focus({ preventScroll: true });
@@ -3519,6 +3529,7 @@
     wrapped = null;
     btnLandRun();
     if($('wrappedBtn')) $('wrappedBtn').focus({ preventScroll: true });
+    if(onWrappedStep() && !leavingWrapped){ leavingWrapped = true; history.back(); }
   }
 
   function showWrappedSlide(i){

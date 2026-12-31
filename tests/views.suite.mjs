@@ -49,6 +49,27 @@ export default [
     await expect(page.locator('#wrappedBtn')).toBeFocused();
   }],
 
+  ['the back button closes Wrapped and stays in the app', async ({ open, expect }) => {
+    const page = await open({ phone: true, movies: year() });
+    const story = page.locator('#wrapped'), steps = () => page.evaluate(() => Boolean(history.state && history.state.wrapped));
+    await page.evaluate(() => window.scrollTo(0, 120));
+    await page.tap('#wrappedBtn');
+    await expect(story).toBeVisible();
+    await page.goBack();
+    await expect(story).toBeHidden();
+    await expect(page.locator('#movieTitle')).toBeVisible();
+    expect(await page.evaluate(() => window.scrollY)).toBe(120);
+    await page.tap('#wrappedBtn'); // closing it with its own button leaves no step behind
+    await page.tap('.wr-close');
+    await expect(story).toBeHidden();
+    await expect.poll(steps).toBe(false);
+    await page.evaluate(() => { for(const el of ['#wrappedBtn', '.wr-close', '#wrappedBtn']) document.querySelector(el).click(); }); // faster than the browser goes back
+    await expect.poll(steps).toBe(true);
+    await expect(story).toBeVisible();
+    await page.goBack();
+    await expect(story).toBeHidden();
+  }],
+
   ['a phone shows one tab at a time and keeps it over a reload', async ({ open, expect }) => {
     const page = await open({ phone: true, movies: year() });
     const form = page.locator('#boxOfficePanel'), stubs = page.locator('#stubsPanel');
