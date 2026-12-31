@@ -2,7 +2,7 @@
   // The page and this script are cached separately, so right after an update a browser can pair
   // an old cached page with this script. Reload once to get the matching page rather than run
   // against markup this script doesn't know. Keep BUILD equal to data-build in index.html.
-  const BUILD = '27';
+  const BUILD = '28';
   try {
     if(document.documentElement.getAttribute('data-build') !== BUILD){
       // A reload has just re-checked the page with the server, so another one can't help
@@ -58,6 +58,87 @@
   };
   const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
+  // ===== Motion =====
+  // Things slide from where they were to where they belong, and a change halfway through a slide goes on from there.
+  // With Reduce Motion everything is simply in its new place.
+  const calmMotion = () => !document.body.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const scrollSoftly = () => calmMotion() ? 'auto' : 'smooth';
+  const SETTLE = 'cubic-bezier(0.25, 1.15, 0.4, 1)';
+  const inSight = (r) => r.height > 0 && r.bottom > 0 && r.top < window.innerHeight;
+  document.addEventListener('touchstart', () => {}, { passive: true }); // without this iPhone Safari never shows a button as pressed
+
+  // Makes a change and lets everything it pushes aside slide over. pushed() lists what may move.
+  const slides = new WeakMap(); // element -> the slide it is in
+  function glide(pushed, change){
+    if(calmMotion()){ change(); return; }
+    const from = new Map(pushed().map(el => [el, el.getBoundingClientRect()]));
+    change();
+    const now = pushed();
+    now.forEach(el => { if(slides.has(el)) slides.get(el).cancel(); });
+    const shift = new Map(now.map(el => {
+      const a = from.get(el), b = el.getBoundingClientRect();
+      return [el, a && a.height && (inSight(a) || inSight(b)) ? a.top - b.top : 0];
+    }));
+    shift.forEach((dy, el) => {
+      let up = el.parentElement;
+      while(up && !shift.has(up)) up = up.parentElement;
+      if(up) dy -= shift.get(up); // it already rides along with that one
+      if(Math.abs(dy) >= 1) slides.set(el, el.animate([{ transform: `translateY(${dy}px)`, zIndex: 1 }, { transform: 'none', zIndex: 1 }], { duration: 360, easing: SETTLE })); // over what it uncovers
+    });
+  }
+  // Something new comes in from the side given in px (0 for in place). Something removed leaves a copy that goes out
+  // that way, behind whatever takes its place.
+  function comeIn(el, x = 0, delay = 0){
+    if(!el || calmMotion()) return;
+    el.animate([{ opacity: 0, transform: `translateX(${x}px)` }, { opacity: 1, transform: 'none' }], { duration: 260, delay, easing: 'ease-out', fill: 'backwards' });
+  }
+  function goOut(el, x){
+    if(calmMotion()) return;
+    const r = el.getBoundingClientRect(), copy = el.cloneNode(true);
+    if(!inSight(r)) return;
+    copy.setAttribute('aria-hidden', 'true');
+    copy.inert = true;
+    copy.style.cssText = `position:fixed; left:${r.left}px; top:${r.top}px; width:${r.width}px; height:${r.height}px; margin:0; z-index:-1; pointer-events:none;`;
+    copy.style.setProperty('--notch', getComputedStyle(el).getPropertyValue('--notch'));
+    el.closest('.panel').append(copy);
+    copy.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translateX(${x}px)` }], { duration: 200, easing: 'ease-in', fill: 'forwards' })
+      .finished.then(() => copy.remove(), () => copy.remove());
+  }
+
+  // A total rolls from what it was to what it is, once it can be seen: not under a ticket, off the screen or in
+  // another tab. begin() runs as the roll starts.
+  let tkActive = null; // the ticket on the screen, while there is one
+  const totals = new Map(); // element -> { at: the number it shows, to, write, begin, raf }
+  function setTotal(el, to, write, begin){
+    const first = !totals.has(el), t = totals.get(el) || {};
+    if(first) totals.set(el, t);
+    if(first && totalWatch) totalWatch.observe(el);
+    cancelAnimationFrame(t.raf);
+    if(first || calmMotion() || !totalWatch) t.at = to;
+    Object.assign(t, { to, write, begin, raf: 0 });
+    write(t.at);
+    if(t.at !== to) rollTotals();
+    else if(begin) begin();
+  }
+  function rollTotals(){
+    if(tkActive) return;
+    totals.forEach((t, el) => {
+      if(t.at === t.to || t.raf) return;
+      const r = el.getBoundingClientRect(), middle = (r.top + r.bottom) / 2;
+      if(!r.height || middle < 0 || middle > window.innerHeight) return;
+      const from = t.at, start = performance.now();
+      const step = () => {
+        const u = Math.min(1, (performance.now() - start) / 800);
+        t.at = u < 1 ? from + (t.to - from) * (1 - (1 - u) ** 4) : t.to;
+        t.write(t.at);
+        t.raf = u < 1 ? requestAnimationFrame(step) : 0;
+      };
+      t.raf = requestAnimationFrame(step);
+      if(t.begin) t.begin();
+    });
+  }
+  const totalWatch = window.IntersectionObserver ? new IntersectionObserver(rollTotals, { threshold: [0, 0.5, 1] }) : null;
+
   let selectedMovie = null; // holds TMDB metadata for the movie currently in the form
   let searchDebounce = null;
   let searchSeq = 0;  // bumped to make any pending or in-flight title search stale
@@ -110,7 +191,9 @@
     btn.addEventListener('click', () => {
       const theme = btn.getAttribute('data-theme-value');
       remember(LS_THEME, theme);
-      applyTheme(theme);
+      // The whole page fades from one theme to the other together (where the browser can: Safari 18 and up)
+      if(document.startViewTransition && !calmMotion()) document.startViewTransition(() => applyTheme(theme));
+      else applyTheme(theme);
     });
   });
   applyTheme(getTheme());
@@ -185,7 +268,7 @@
       dd.innerHTML = getTmdbKey()
         ? '<div class="dd-empty">No matches found.</div>'
         : '<div class="dd-empty">Add a TMDB API key in the ☰ menu to search for movies.</div>';
-      dd.classList.add('open');
+      showDropdown();
       return;
     }
     dd.innerHTML = results.map((r, i) => {
@@ -201,16 +284,27 @@
         </div>
       </div>`;
     }).join('');
-    dd.classList.add('open');
+    showDropdown();
     dd.querySelectorAll('.dd-item').forEach(el => {
       el.addEventListener('click', () => selectSuggestion(Number(el.getAttribute('data-index'))));
     });
   }
 
+  // On a phone the results would open behind the tab bar or the keyboard, so the page moves up to show them
+  function showDropdown(){
+    const dd = $('titleDropdown'), vv = window.visualViewport;
+    dd.classList.add('open');
+    const viewTop = vv ? vv.offsetTop : 0;
+    const viewBottom = Math.min(viewTop + (vv ? vv.height : window.innerHeight), tabbarTop()) - 12;
+    const field = $('movieTitle').getBoundingClientRect(), room = field.top - viewTop - 32; // keeps the field's label in view
+    const by = Math.max(0, Math.min(field.bottom + dd.offsetHeight - viewBottom, room));
+    if(by > 1) window.scrollBy({ top: by, behavior: scrollSoftly() });
+  }
+
   function renderDropdownError(message){
     const dd = $('titleDropdown');
     dd.innerHTML = `<div class="dd-empty" style="color:var(--red-dark);">${escapeHtml(message)}</div>`;
-    dd.classList.add('open');
+    showDropdown();
     activeSuggestions = []; // so Enter can't pick a suggestion that is no longer shown
     activeIndex = -1;
   }
@@ -265,7 +359,15 @@
     renderSelectedMeta();
   }
 
+  // What the form's own changes push down or pull up
+  const formRows = () => [...$('boxOfficePanel').children, $('subPanel')];
   function renderSelectedMeta(){
+    const box = $('selectedMeta'), shown = box.style.display !== 'none';
+    if(!shown && !selectedMovie) return;
+    glide(formRows, drawSelectedMeta);
+    if(!shown && box.style.display !== 'none') comeIn(box, 0, 100); // once the fields have made room
+  }
+  function drawSelectedMeta(){
     const box = $('selectedMeta');
     if(!selectedMovie){
       box.style.display = 'none';
@@ -774,12 +876,15 @@
       const vv = window.visualViewport;
       const viewTop = vv ? vv.offsetTop : 0;
       const viewBottom = Math.min(viewTop + (vv ? vv.height : window.innerHeight), tabbarTop()); // above the tab bar
+      const t = trigger.getBoundingClientRect();
+      let by = 0; // how far the page is about to move up
       if(scrollPage){
-        const t = trigger.getBoundingClientRect();
         const overflow = t.bottom + 4 + Math.min(list.scrollHeight, LIST_MAX) + 12 - viewBottom;
-        if(overflow > 0) window.scrollBy(0, Math.min(overflow, t.top - viewTop - 8));
+        const left = document.documentElement.scrollHeight - window.innerHeight - window.scrollY;
+        by = Math.max(0, Math.min(overflow, t.top - viewTop - 8, left));
+        if(by) window.scrollBy({ top: by, behavior: scrollSoftly() });
       }
-      list.style.maxHeight = Math.max(88, Math.min(LIST_MAX, viewBottom - trigger.getBoundingClientRect().bottom - 16)) + 'px';
+      list.style.maxHeight = Math.max(88, Math.min(LIST_MAX, viewBottom - (t.bottom - by) - 16)) + 'px';
     }
     // The keyboard appears just after focus, so re-fit then; later resizes (toolbars, zoom) only adjust the height
     if(window.visualViewport) window.visualViewport.addEventListener('resize', () => fit(Date.now() - openedAt < 1000));
@@ -968,7 +1073,7 @@
     panel.classList.add('open');
     $('movieTimeBtn').setAttribute('aria-expanded', 'true');
     syncTimePanel();
-    panel.scrollIntoView({ block: 'nearest' });
+    panel.scrollIntoView({ block: 'nearest', behavior: scrollSoftly() });
     (panel.querySelector('[data-hour].selected') || panel.querySelector('[data-hour]')).focus({ preventScroll: true });
   }
   function closeTimePanel(returnFocus){
@@ -1077,7 +1182,7 @@
     panel.classList.add('open');
     $('movieFeeBtn').setAttribute('aria-expanded', 'true');
     syncFeePanel();
-    panel.scrollIntoView({ block: 'nearest' });
+    panel.scrollIntoView({ block: 'nearest', behavior: scrollSoftly() });
     (panel.querySelector('[data-fee].selected') || panel.querySelector('[data-fee]')).focus({ preventScroll: true });
   }
   function closeFeePanel(returnFocus){
@@ -1145,8 +1250,19 @@
     try { sessionStorage.setItem(SS_TAB, id); } catch(e){ /* the tab just won't survive a reload */ }
     placeLens(id, prev !== id && !opts.keepScroll);
     if(moving && !opts.keepScroll) window.scrollTo(0, tabScroll[id] || 0);
+    if(moving){ slideTabIn(id, prev); rollTotals(); }
   }
-  const calmMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // The new tab comes in from the side the droplet is heading for. Only what is on the screen moves.
+  function slideTabIn(id, prev){
+    if(calmMotion()) return;
+    const order = Object.keys(TAB_TITLES), x = order.indexOf(id) > order.indexOf(prev) ? 28 : -28;
+    const parts = { home: '.marquee > *, #boxOfficePanel', stubs: '.stub, #stubsPanel .empty-state' }[id] || `[data-tab="${id}"]`;
+    document.querySelectorAll(`.tab-head > *, ${parts}`).forEach(el => {
+      if(!inSight(el.getBoundingClientRect())) return;
+      el.animate([{ transform: `translateX(${x}px)` }, { transform: 'none' }], { duration: 340, easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)' });
+      el.animate([{ opacity: 0.4 }, { opacity: 1 }], { duration: 140, easing: 'ease-out' });
+    });
+  }
   let lensSkipClick = 0; // a drag already picked the tab, so the click that follows it is ignored
   document.querySelectorAll('[data-tab-btn]').forEach(b => b.addEventListener('click', () => {
     if(Date.now() < lensSkipClick) return;
@@ -1307,9 +1423,12 @@
     const chart = barCharts[name];
     chart.selected = chart.selected === key ? null : key;
     hideBarTip();
-    applyBarSelection(name);
     const box = $(chart.detailId);
-    if(chart.selected && box) box.scrollIntoView({ block: 'nearest' }); // on a phone the list can open below the screen
+    // The list opens under its chart, and what is below makes room for it
+    glide(() => [...document.querySelectorAll('.panel'), ...(box ? box.parentElement.children : [])].filter(el => el !== box), () => applyBarSelection(name));
+    if(!chart.selected || !box) return;
+    [...box.children].forEach(el => comeIn(el));
+    box.scrollIntoView({ block: 'nearest', behavior: scrollSoftly() }); // on a phone the list can open below the screen
   }
 
   // The hover tip: one for both charts, built with textContent since titles are user data
@@ -1399,6 +1518,34 @@
   });
   window.addEventListener('scroll', () => { if(tipFor) hideBarTip(); }, { passive: true });
 
+  // A chart that changes, to another year or after a new movie, keeps its bars: each grows or sinks from the height
+  // it had, and one that crosses the zero line starts from it
+  function morphBars(chart, draw){
+    const shapes = () => {
+      const top = chart.getBoundingClientRect().top, zero = chart.querySelector('.sv-zero');
+      return { zero: zero ? zero.getBoundingClientRect().top - top : 0, bars: [...chart.querySelectorAll('.month-bar-col')].map(col => {
+        const bar = col.querySelector('.month-bar, .sv-bar');
+        return bar && { bar, h: bar.getBoundingClientRect().height, down: bar.classList.contains('loss') };
+      }) };
+    };
+    const old = !calmMotion() && inSight(chart.getBoundingClientRect()) ? shapes() : null;
+    draw();
+    if(!old || !old.bars.length) return;
+    const now = shapes(), dy = old.zero - now.zero;
+    let changed = false;
+    now.bars.forEach((b, i) => {
+      const was = old.bars[i];
+      if(!b || !b.h) return;
+      const k = was && was.down === b.down ? was.h / b.h : 0;
+      if(Math.abs(k - 1) < 0.01 && Math.abs(dy) < 1) return;
+      changed = true;
+      const x = b.bar.classList.contains('sv-bar') ? 'translateX(-50%) ' : '', r = `4px ${k > 0.05 ? (4 / k).toFixed(2) : 80}px`;
+      const round = b.down ? { borderBottomLeftRadius: r, borderBottomRightRadius: r } : { borderTopLeftRadius: r, borderTopRightRadius: r };
+      b.bar.animate([{ transform: `${x}translateY(${dy}px) scaleY(${k})`, ...round }, { transform: `${x}translateY(0) scaleY(1)` }], { duration: 380, easing: SETTLE });
+    });
+    if(changed) chart.querySelectorAll('.month-bar-count, .sv-val').forEach(el => el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, delay: 160, fill: 'backwards' }));
+  }
+
   let selectedYear = null; // currently displayed year in the month chart
   let pickedYear = null;   // the year chosen with the arrows; without one the newest year shows, also when it changes
 
@@ -1420,7 +1567,8 @@
     return { byYear, years, lists };
   }
 
-  function renderMonthChart(movies){
+  function renderMonthChart(movies){ morphBars($('monthChart'), () => drawMonthChart(movies)); }
+  function drawMonthChart(movies){
     const { byYear, years, lists } = computeYearData(movies);
     const nav = $('yearNav');
     barCharts.month.bars = new Map();
@@ -1525,9 +1673,9 @@
     return { years, year, months };
   }
 
-  function renderSavingsChart(movies, periods){
+  function renderSavingsChart(movies, periods){ if($('savingsChart')) morphBars($('savingsChart'), () => drawSavingsChart(movies, periods)); }
+  function drawSavingsChart(movies, periods){
     const box = $('savingsChart');
-    if(!box) return; // an older cached page without this panel
     const { years, year, months } = computeSavings(movies, periods, pickedSavingsYear);
     savingsYear = year;
     barCharts.savings.bars = new Map();
@@ -1732,13 +1880,14 @@
     const totalMinutes = movies.reduce((sum, m) => sum + (Number(m.runtime) || 0), 0);
     const moviesMissingRuntime = movies.filter(m => !m.runtime).length;
 
-    $('statMovies').textContent = movies.length;
-    $('statHours').textContent = fmtHours(totalMinutes);
+    const total = (id, value, text) => setTotal($(id), value, (v) => { $(id).textContent = text(v); });
+    total('statMovies', movies.length, Math.round);
+    total('statHours', totalMinutes, (v) => fmtHours(Math.round(v)));
     $('statHours').title = moviesMissingRuntime
       ? `${moviesMissingRuntime} logged movie(s) have no runtime data (not matched to a TMDB title), so this is a minimum.`
       : '';
-    $('statTicketValue').textContent = fmtMoney(ticketValue);
-    $('statSubCost').textContent = fmtMoney(subCost);
+    total('statTicketValue', ticketValue, fmtMoney);
+    total('statSubCost', subCost, fmtMoney);
     renderMonthChart(movies);
     renderSavingsChart(movies, sub.periods);
     renderShowtimeStats(movies);
@@ -1752,20 +1901,14 @@
     const calc = `${fmtMoney(ticketValue)} tickets \u2212 ${fmtMoney(subCost)} membership`;
     let kick;
     if(movies.length === 0){
-      headline.textContent = '$0';
-      headline.classList.remove('negative');
       kick = 'Your savings';
       headlineSub.textContent = 'log a movie to get started';
       headlineCalc.textContent = '';
     } else if(net >= 0){
-      headline.textContent = fmtMoney(net);
-      headline.classList.remove('negative');
       kick = 'You have saved';
       headlineSub.textContent = headlineKick ? 'vs. paying per ticket' : 'saved vs. paying per ticket';
       headlineCalc.textContent = calc;
     } else {
-      headline.textContent = `\u2212${fmtMoney(Math.abs(net))}`;
-      headline.classList.add('negative');
       kick = 'You are behind';
       // How many more movies at your average ticket price would cover the gap
       // (counted in whole cents, so a gap of exactly one ticket is one movie)
@@ -1776,10 +1919,16 @@
       headlineCalc.textContent = calc;
     }
     if(headlineKick) headlineKick.textContent = kick;
-    headline.style.setProperty('--len', headline.textContent.length); // the CSS sizes the number to fit the screen
+    // Rolling past zero, the number turns from orange to white on the way
+    const headlineText = (v) => movies.length === 0 ? '$0' : `${v < 0 ? '\u2212' : ''}${fmtMoney(Math.abs(v))}`;
+    setTotal(headline, net, (v) => {
+      const text = headlineText(toCents(v));
+      headline.textContent = text;
+      headline.classList.toggle('negative', toCents(v) < 0);
+      headline.style.setProperty('--len', Math.max(text.length, headlineText(net).length)); // the CSS sizes the number to fit the screen
+    }, () => showTrend(movies.length === 0 ? 'none' : (net >= 0 ? 'up' : 'down'), net));
 
     document.title = movies.length && net >= 0 ? `${fmtMoney(net)} saved | AMC Savings` : 'AMC Savings';
-    showTrend(movies.length === 0 ? 'none' : (net >= 0 ? 'up' : 'down'), net);
     renderWrappedButton(movies);
 
     // Render stubs, newest first
@@ -1860,12 +2009,17 @@
         if(index < 0) return;
         const [removed] = movies.splice(index, 1);
         saveMovies(movies);
+        const stub = btn.closest('.stub'), place = [...list.children].indexOf(stub);
+        goOut(stub, 40);
         if(String(id) === String(editingId)){
           resetMovieForm();
           exitEdit();
         }
-        render();
+        glide(stubsShown, render);
         offerUndo(removed, index);
+        // A keyboard or VoiceOver goes on from the stub that took its place
+        const next = list.children[Math.min(place, list.children.length - 1)];
+        (next.querySelector('[data-del]') || undoToast.querySelector('button')).focus({ preventScroll: true });
       });
     });
 
@@ -1876,6 +2030,8 @@
     });
     markEditing();
   }
+
+  const stubsShown = () => [...$('stubList').children];
 
   // Remove takes one tap, so for a few seconds it can be taken back
   const undoToast = document.createElement('div');
@@ -1896,7 +2052,8 @@
       if(!movies.some(m => String(m.id) === String(movie.id))) movies.splice(Math.min(index, movies.length), 0, movie);
       saveMovies(movies);
       hideUndo();
-      render();
+      glide(stubsShown, render);
+      comeIn(stubsShown().find(el => el.dataset.id === String(movie.id)), 40); // from the side it left by
     });
     undoToast.append(message, button);
     undoToast.hidden = false;
@@ -1905,8 +2062,7 @@
   }
   function hideUndo(){
     clearTimeout(undoTimer);
-    undoToast.hidden = true;
-    undoToast.textContent = '';
+    undoToast.hidden = true; // its words stay, so it leaves as it was
   }
 
   function escapeHtml(str){
@@ -1964,8 +2120,10 @@
     } : null;
     closeDropdown();
     renderSelectedMeta();
-    $('editBannerText').textContent = `Editing "${m.title || 'Untitled'}"`;
-    $('editBanner').style.display = 'flex';
+    glide(formRows, () => {
+      $('editBannerText').textContent = `Editing "${m.title || 'Untitled'}"`;
+      $('editBanner').style.display = 'flex';
+    });
     updateSubmitLabel();
     markEditing();
     showTab('home', { keepScroll: true }); // on a phone the form is on the Home tab
@@ -1977,7 +2135,7 @@
   }
   function exitEdit(){
     editingId = null;
-    $('editBanner').style.display = 'none';
+    glide(formRows, () => { $('editBanner').style.display = 'none'; });
     if(preEditTheater !== null){
       $('movieTheater').value = preEditTheater;
       preEditTheater = null;
@@ -2003,7 +2161,6 @@
   const tkRand = (a, b) => a + Math.random() * (b - a);
   const tkEaseOutBack = (u) => { const c1 = 1.15, c3 = c1 + 1; return 1 + c3 * (u - 1) ** 3 + c1 * (u - 1) ** 2; };
   const tkEaseOutCubic = (u) => 1 - (1 - u) ** 3;
-  let tkActive = null;
 
   // The ticket's shape: rounded corners, a half-circle notch at each end of the perforation, and between the
   // notches a column of small holes, with jagged bridges of paper between them that tear differently each time
@@ -2188,9 +2345,9 @@
     const lines = tkOutlines(G, 0);
     const layer = document.createElement('div');
     layer.className = 'tk-layer';
-    layer.setAttribute('aria-hidden', 'true');
     layer.innerHTML = `
-      <div class="tk" style="--sc:${sc.toFixed(3)}; width:${W}px; height:${H}px">
+      <button type="button" class="visually-hidden">${escapeHtml(`Added ${m.title || 'Untitled'}. Put the ticket away`)}</button>
+      <div class="tk" aria-hidden="true" style="--sc:${sc.toFixed(3)}; width:${W}px; height:${H}px">
         <div class="tk-part tk-stub-part"><div class="tk-paper" style="clip-path:${lines.stub}">${face}</div>${tkEdgeSvg(G, 'stub')}</div>
         <div class="tk-part tk-main-part"><div class="tk-paper" style="clip-path:${lines.main}">${face}</div>${tkEdgeSvg(G, 'main')}</div>
         <div class="tk-hint">Drag the stub to tear</div>
@@ -2213,11 +2370,17 @@
       document.removeEventListener('keydown', onKey);
       layer.remove();
       if(tkActive === state) tkActive = null;
+      rollTotals(); // the savings were waiting for it
     } };
     tkActive = state;
     // Only a drag tears it. Escape puts it away (for a keyboard), but no tap or click does, so a drag that
     // starts a little off the ticket can't lose it
     const dismiss = () => { if(done) return; layer.classList.add('tk-out'); timers.push(setTimeout(state.end, 180)); };
+    // Someone using VoiceOver can't drag the stub, so there is a button that only it can find. It has the focus on a
+    // phone, where the form gave it up; on a computer the title field keeps it.
+    const away = layer.querySelector('button');
+    away.addEventListener('click', () => { dismiss(); $('addMovieBtn').focus({ preventScroll: true }); });
+    if(document.activeElement === document.body) away.focus({ preventScroll: true });
     const onKey = (e) => { if(e.key === 'Escape') dismiss(); };
     document.addEventListener('keydown', onKey);
 
@@ -2238,7 +2401,8 @@
 
     const nb = G.bridges.length;
     const feel = { angle: tkRand(13, 19), tilt: -tkRand(2, 3), pull: tkRand(3, 4.5), jerk: tkRand(2, 4) };
-    const flight = 420, hold = 480, exitLen = 280, slack = 14 * sc, unit = 7.5 * sc;
+    const home = tabsOn.matches && currentTab !== 'stubs' ? lensBtn('stubs') : null; // on a phone the ticket goes to its tab
+    const flight = 420, hold = home ? 400 : 480, exitLen = home ? 480 : 280, slack = 14 * sc, unit = 7.5 * sc;
     const Y0 = Math.min(window.innerHeight * 0.6, 420);
     const pivot = (x, y, a) => `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px) rotate(${a.toFixed(3)}deg) translate(${(-x).toFixed(2)}px, ${(-y).toFixed(2)}px)`;
     const cx = (G.seam + W) / 2, cy = H / 2;
@@ -2366,8 +2530,16 @@
       const shown = Math.floor(torn + 0.4);
       if(shown !== lastShown){ lastShown = shown; showEdges(shown); }
       const exitAt = tR + flight + hold, exit = clamp((t - exitAt) / exitLen, 0, 1);
-      tk.style.opacity = String(Math.min(1, t / 120) * (1 - exit));
-      tk.style.transform = `translate(${tkX.toFixed(2)}px, ${(Y0 * (1 - rise) + 14 * exit).toFixed(2)}px) rotate(${(-9 + (feel.tilt + 9) * rise).toFixed(3)}deg)`;
+      tk.style.opacity = String(Math.min(1, t / 120) * (1 - (home ? clamp((exit - 0.93) / 0.07, 0, 1) : exit)));
+      let outX = 0, outY = 14 * exit, size = 1;
+      if(home && exit > 0){
+        // It lifts a little, then drops into the Stubs tab, smaller and smaller
+        const b = home.getBoundingClientRect(), fall = exit * exit * (1.9 * exit - 0.9);
+        outX = (b.left + b.width / 2 - tk.offsetLeft - W / 2) * exit * exit * (3 - 2 * exit);
+        outY = (b.top + b.height * 0.36 - tk.offsetTop - H / 2) * fall;
+        size = 1 - 0.92 * exit ** 2.2;
+      }
+      tk.style.transform = `translate(${(tkX + outX).toFixed(2)}px, ${(Y0 * (1 - rise) + outY).toFixed(2)}px) rotate(${(-9 + (feel.tilt + 9) * rise).toFixed(3)}deg) scale(${size.toFixed(4)})`;
       tk.style.setProperty('--crease', (free ? 0 : ten * (1 - frac)).toFixed(3));
       layer.style.setProperty('--dim', (0.22 * Math.min(1, t / 250) * (1 - exit)).toFixed(3));
       hint.classList.toggle('tk-hint-on', (mode === 'wait' || mode === 'settle') && (t > 650 || hinted));
@@ -2405,7 +2577,10 @@
           k.el.style.opacity = String(Math.max(0, 1 - ((t - k.born) / k.life) ** 2));
         });
       }
-      if(t >= exitAt + exitLen) state.end();
+      if(t >= exitAt + exitLen){
+        state.end();
+        if(home) home.querySelector('svg').animate([{ scale: '1' }, { scale: '1.3 1.18', offset: 0.35 }, { scale: '0.94', offset: 0.7 }, { scale: '1' }], { duration: 380, easing: 'ease-out' }); // caught
+      }
       else raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);

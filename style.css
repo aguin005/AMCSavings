@@ -31,6 +31,8 @@
     --loss-glow: rgba(212,84,28,0.35);
     --page-glow: rgba(110,140,255,0);
     --ticket: #FFFFFF;
+    --press: rgba(17,17,20,0.08); /* behind what a finger is on */
+    --spring: cubic-bezier(0.25, 1.6, 0.45, 1);
     --radius: 22px;
     --radius-field: 12px;
     --shadow-sm: 0 1px 2px rgba(17,17,20,0.04), 0 10px 24px -14px rgba(17,17,20,0.18);
@@ -54,6 +56,7 @@
     --pill-ink: #E4E4EA;
     --chart-base: rgba(255,255,255,0.2);
     --bar: #4E95FF;
+    --press: rgba(255,255,255,0.12);
     --bar-muted: #3A3B45;
     --heat-1: #2A4F94;
     --heat-2: #3A78E0;
@@ -187,6 +190,7 @@
     .wrap{grid-template-columns:1fr;}
   }
   .left-col, .right-col{min-width:0;}
+  #stubsPanel{isolation:isolate;} /* a removed stub leaves behind the others, not behind the panel */
   .panel{
     background:var(--surface);
     border:1px solid var(--line);
@@ -313,6 +317,13 @@
     padding:11px 16px;
   }
   button:focus-visible{outline:2px solid var(--red); outline-offset:2px;}
+  /* Everything you can tap gives a little under the finger and springs back when you let go. :where() keeps these
+     rules weak, so a button that moves in its own way (the tab bar, Wrapped) needs nothing undone. */
+  :where(button, .pick-item, .dd-item){-webkit-tap-highlight-color:transparent;}
+  :where(button){transition:scale 0.35s var(--spring), background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, filter 0.15s ease;}
+  :where(button:active){scale:0.97; transition-duration:0.08s;}
+  :where(.settings-btn, .year-nav-btn, .bar-detail-close, .picker-clear, .stub-edit, .stub-del, .time-chip, .time-done, .panel-select, .undo-toast button):active{scale:0.92;}
+  :where(.wr-zone, .bar-hit, .tab-btn, .wrapped-btn):active, :where(button):disabled{scale:none;} /* these answer in their own way */
   .btn-primary{
     width:100%;
     min-height:48px;
@@ -326,6 +337,7 @@
   }
   /* Hover colors only where there is a real pointer, so a tapped button on a phone doesn't stay highlighted */
   @media (hover:hover){ .btn-primary:hover{filter:brightness(1.1);} }
+  .btn-primary:active{filter:brightness(0.92);}
   .btn-ghost{
     background:transparent;
     color:var(--ink-dim);
@@ -335,7 +347,26 @@
     margin-top:8px;
   }
   @media (hover:hover){ .btn-ghost:hover{color:var(--red); border-color:var(--red);} }
+  .btn-ghost:active, .theme-toggle-btn:active:not(.active), .time-button:active{background:var(--press);}
   .hint{font-size:12px; color:var(--ink-dim); margin-top:4px; line-height:1.5;}
+
+  /* The menu, the lists and the pickers grow out of what opens them and go back into it. Browsers without these
+     newer rules (Safari before version 18) skip the whole line and show and hide them at once. */
+  :is(.settings-dropdown, .title-dropdown, .pick-list, .time-panel){
+    opacity:0;
+    scale:var(--folded, 0.94);
+    pointer-events:none; /* on its way out it is no longer in the way */
+    transition:opacity 0.13s ease-in, scale 0.13s ease-in, display 0.13s allow-discrete;
+  }
+  :is(.settings-dropdown, .title-dropdown, .pick-list, .time-panel).open{
+    opacity:1;
+    scale:1;
+    pointer-events:auto;
+    transition:opacity 0.14s ease-out, scale 0.34s cubic-bezier(0.25, 1.35, 0.45, 1);
+  }
+  @starting-style{
+    :is(.settings-dropdown, .title-dropdown, .pick-list, .time-panel).open{opacity:0; scale:var(--folded, 0.94);}
+  }
 
   /* Settings button + dropdown */
   .settings-btn{
@@ -370,6 +401,7 @@
   .settings-dropdown{
     position:fixed;
     top:68px; right:calc(20px + env(safe-area-inset-right));
+    transform-origin:calc(100% - 22px) -24px; /* the middle of its button */
     width:300px;
     max-width:calc(100vw - 40px);
     background:var(--surface);
@@ -430,6 +462,8 @@
     border:1px solid var(--line);
     border-top:none;
     border-radius:0 0 12px 12px;
+    --folded:1 0.9; /* unrolls from the field it hangs on */
+    transform-origin:50% 0;
     max-height:280px;
     overflow-y:auto;
     z-index:20;
@@ -445,6 +479,7 @@
     align-items:center;
   }
   .dd-item:hover, .dd-item.active{background:var(--surface-2);}
+  .dd-item:active{background:var(--press);}
   .dd-item img{
     width:32px; height:48px;
     object-fit:cover;
@@ -509,6 +544,8 @@
     border-radius:18px;
     overflow:hidden;
     box-shadow:var(--shadow-sm);
+    content-visibility:auto; /* a stub below the screen costs nothing until it is scrolled to */
+    contain-intrinsic-size:auto 146px;
   }
   .stub-main{flex:1; min-width:0; display:flex; gap:12px; padding:14px 10px 14px 14px;}
   /* Poster, or a stand-in tinted by the time of day, in the colors Wrapped uses for it */
@@ -602,6 +639,10 @@
     background:none;
     color:var(--ink-faint);
   }
+  .stub-edit:active, .stub-del:active, .bar-detail-close:active, .picker-clear:active, .year-nav-btn:active, .time-chip:active:not(.selected){background:var(--press); color:var(--ink);}
+  .stub-edit, .stub-del{position:relative;}
+  .stub-edit::after, .stub-del::after{content:""; position:absolute; inset:-3px -3px -3px 0;} /* 44px tall to a finger, without taking more room */
+  .stub-edit::after{inset:-3px 0 -3px -3px;}
   .stub-del svg, .stub-edit svg{width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round;}
   @media (hover:hover){
     .stub-del:hover{color:var(--red-dark); background:var(--surface-2);}
@@ -691,6 +732,7 @@
     height:2%;
     background:var(--bar);
     border-radius:4px 4px 0 0;
+    transform-origin:50% 100%;
     transition:height 0.25s ease, opacity 0.15s ease;
   }
   .month-bar[style]{height:max(6%, (100% - 42px) * var(--share));} /* 42px: the count above and the label below */
@@ -964,10 +1006,11 @@
     width:calc(100% - 6px);
     max-width:24px;
     border-radius:4px 4px 0 0;
+    transform-origin:50% 100%;
     transition:opacity 0.15s ease;
   }
   .sv-bar.gain{background:var(--gain);}
-  .sv-bar.loss{background:var(--loss); border-radius:0 0 4px 4px;}
+  .sv-bar.loss{background:var(--loss); border-radius:0 0 4px 4px; transform-origin:50% 0;}
   .sv-bar.even{background:var(--bar-muted);}
   .sv-val{
     position:absolute;
@@ -1004,6 +1047,7 @@
     cursor:pointer;
   }
   .bar-hit:focus-visible{outline:2px solid var(--red); outline-offset:0;}
+  .bar-hit:active{background:var(--press);} /* the column lights up, since a finger covers the bar */
   @media (hover:hover){ .bar-hit:hover :is(.month-bar, .sv-bar){box-shadow:0 0 0 2px var(--surface), 0 0 0 3px var(--ink-dim);} }
   .bar-hit.selected :is(.month-bar, .sv-bar){box-shadow:0 0 0 2px var(--surface), 0 0 0 4px var(--ink);}
   .has-selection .month-bar-col:not(.selected) :is(.month-bar, .sv-bar){opacity:0.35;}
@@ -1083,8 +1127,16 @@
     border-radius:14px;
     box-shadow:var(--shadow-lg);
     font-size:14px;
+    transition:opacity 0.18s ease-out, translate 0.38s cubic-bezier(0.25, 1.35, 0.45, 1);
   }
-  .undo-toast[hidden]{display:none;}
+  @starting-style{ .undo-toast{opacity:0; translate:0 24px;} }
+  .undo-toast[hidden]{
+    display:none;
+    opacity:0;
+    translate:0 24px;
+    pointer-events:none;
+    transition:opacity 0.16s ease-in, translate 0.16s ease-in, display 0.16s allow-discrete;
+  }
   .undo-toast span{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
   .undo-toast button{
     flex-shrink:0;
@@ -1167,13 +1219,14 @@
     border-radius:14px;
     box-shadow:var(--shadow-md);
     padding:4px;
+    transform-origin:50% 0;
     max-height:264px;
     overflow-y:auto;
     z-index:30;
     display:none;
   }
   .pick-list.open{display:block;}
-  .pick-list-right{left:auto; min-width:240px; max-width:calc(100vw - 65px);} /* 16px gutter on the left */
+  .pick-list-right{transform-origin:85% 0; left:auto; min-width:240px; max-width:calc(100vw - 65px);} /* 16px gutter on the left */
   .pick-item{
     display:flex;
     align-items:center;
@@ -1186,6 +1239,7 @@
     color:var(--ink);
   }
   .pick-item:hover, .pick-item.active{background:var(--surface-2);}
+  .pick-item:active{background:var(--press);}
   .pick-label{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
   .pick-label mark{background:none; color:var(--red); font-weight:700;}
   .pick-item.selected .pick-label{font-weight:700;}
@@ -1245,6 +1299,7 @@
   .time-panel{
     position:absolute;
     top:calc(100% + 4px); right:0;
+    transform-origin:75% 0;
     width:300px;
     max-width:calc(100vw - 65px); /* 16px gutter on the left */
     background:var(--surface);
@@ -1260,6 +1315,7 @@
   .time-head{
     font-family:'Barlow', sans-serif;
     font-size:11px;
+    font-weight:400;
     letter-spacing:0.08em;
     text-transform:uppercase;
     color:var(--ink-dim);
@@ -1278,6 +1334,7 @@
     font-weight:600;
   }
   .time-usual .time-chip, .time-ampm .time-chip{padding:7px 12px;}
+  .time-usual .time-chip{padding-left:9px; padding-right:9px;} /* four of them fit on one line */
   @media (hover:hover){ .time-chip:hover:not(.selected){border-color:var(--red); color:var(--red);} }
   .time-chip.selected{background:var(--red-fill); border-color:var(--red-fill); color:#FFFFFF;}
   .time-foot{display:flex; align-items:center; gap:8px;}
@@ -1440,6 +1497,7 @@
     /* Tap targets at least 44px tall, Apple's guideline */
     input[type=text], input[type=number], .time-button, .btn-primary, .btn-ghost, .theme-toggle-btn{min-height:44px;}
     .date-box input[type=date]{min-height:42px;} /* plus the box's border */
+    .time-button{line-height:20px;} /* 44px, as tall as the date and price beside it */
     .settings-btn{width:44px; height:44px;}
     .year-nav-btn{width:36px; height:36px; font-size:20px;}
     .panel-select{min-height:36px;}
@@ -1459,6 +1517,7 @@
     /* Bigger showtime chips, except on a sideways phone where the compact panel has to fit */
     .time-chip{padding:11px 0;}
     .time-usual .time-chip, .time-ampm .time-chip{padding:10px 14px;}
+    .time-usual .time-chip{padding-left:9px; padding-right:9px;}
     .time-done{padding:11px 18px;}
   }
   @media (max-width: 560px){
@@ -1524,6 +1583,7 @@
   .tabbar, .tab-head{display:none;}
   @media (max-width: 800px){
     .tab-off{display:none !important;}
+    .marquee, .tab-head, .wrap{overflow-x:clip;} /* a tab that slides in from the side never widens the page */
     /* The panels leave their two columns, so the Savings tab can put its chart above the plan */
     .left-col, .right-col{display:contents;}
     .wrap{grid-template-columns:minmax(0, 1fr);} /* as the columns did, never let a wide chart widen the page */
@@ -1634,7 +1694,7 @@
     }
     .time-panel, .bar-detail{scroll-margin-bottom:calc(var(--tabbar-gap) + var(--tabbar-h) + 12px);}
     /* The Home tab ends just under the form, so the showtime and fee panels open upward, over the fields above */
-    .time-panel{top:auto; bottom:calc(100% + 4px); scroll-margin-top:12px;}
+    .time-panel{top:auto; bottom:calc(100% + 4px); transform-origin:75% 100%; scroll-margin-top:36px;} /* it is still growing when it scrolls into view */
     /* The Stubs tab is already titled Ticket Stubs, and each stub is its own ticket, so no panel around them */
     #stubsPanel > h2{display:none;}
     #stubsPanel{padding:0; background:none; border:0; box-shadow:none;}
@@ -1651,6 +1711,13 @@
   @media (prefers-reduced-transparency: reduce){
     :root{--glass-top:#FFFFFF; --glass-bottom:#F6F6F8;}
     :root[data-theme="dark"]{--glass-top:#2C2E38; --glass-bottom:#20222A;}
+  }
+  @media (prefers-reduced-motion: reduce){
+    /* Lists and menus fade, and nothing grows or springs */
+    :is(.settings-dropdown, .title-dropdown, .pick-list, .time-panel){--folded:1;}
+    :where(button):active{scale:none;}
+    .undo-toast, .undo-toast[hidden]{translate:none;}
+    @starting-style{ .undo-toast{translate:none;} }
   }
   @media (prefers-reduced-motion: reduce){
     .tab-lens, .tabbar.dragging .tab-lens, .tab-btn svg{transition-duration:0.01s;}
