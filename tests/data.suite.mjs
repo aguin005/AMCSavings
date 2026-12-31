@@ -139,6 +139,19 @@ export default [
     await expect(page.locator('#tmdbKey')).toHaveValue('from-backup');
   }],
 
+  ['a backup there is no room for leaves everything as it was', async ({ open, expect }) => {
+    const page = await open({ movies: two(), sub: [period('2031-07-01')] });
+    await importBackup(page, backup);
+    await page.evaluate(() => {
+      const plain = Storage.prototype.setItem;
+      Storage.prototype.setItem = function(k, v){ if(k.endsWith('subscription')) throw new DOMException('full', 'QuotaExceededError'); return plain.call(this, k, v); };
+    });
+    await page.click('[data-import="replace"]');
+    await expect(page.locator('#dataStatus')).toContainText('no room left');
+    expect((await saved(page)).map(m => m.title)).toEqual(['Alder', 'Birch']);
+    await expect(page.locator('[data-import="replace"]')).toBeVisible();
+  }],
+
   ['a file that is not a backup is turned away', async ({ open, expect }) => {
     const page = await open({ movies: two() });
     await importBackup(page, { movies: [] });

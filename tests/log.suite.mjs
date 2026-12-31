@@ -1,5 +1,5 @@
 // Logging a movie: saving a stub, what the form refuses, and the ticket that tears
-import { NOW, saved } from './fixtures.mjs';
+import { NOW, period, saved } from './fixtures.mjs';
 
 export default [
   ['a filled form becomes a stub that survives a reload', async ({ open, expect }) => {
@@ -53,6 +53,36 @@ export default [
     await expect(page.locator('.stub')).toHaveCount(1);
   }],
 
+  ['with no room left to save, the form says so and keeps what was typed', async ({ open, expect }) => {
+    const page = await open({ sub: [period('2031-08-01')] });
+    await page.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); }; });
+    await page.fill('#movieTitle', 'Gravel Orchard');
+    await page.fill('#moviePrice', '13.70');
+    await page.click('#addMovieBtn');
+    await expect(page.locator('#formError')).toContainText('Not saved: this browser has no room left');
+    await expect(page.locator('#movieTitle')).toHaveValue('Gravel Orchard');
+    await expect(page.locator('#addMovieBtn')).toHaveText('Add Ticket Stub');
+    await page.fill('#periodPrice0', '40');
+    await page.click('#saveSubBtn');
+    await expect(page.locator('#cyclesHint')).toContainText('Not saved');
+    await page.click('#settingsBtn');
+    await page.click('[data-theme-value="dark"]');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  }],
+
+  ['with saved data blocked, the app still works and says nothing is kept', async ({ open, expect }) => {
+    const page = await open();
+    await page.addInitScript(() => Object.defineProperty(window, 'localStorage', { get(){ throw new DOMException('denied', 'SecurityError'); } }));
+    await page.reload();
+    await expect(page.locator('#formError')).toContainText('blocking saved data');
+    await expect(page.locator('.period')).toHaveCount(1);
+    await page.fill('#movieTitle', 'Gravel Orchard');
+    await page.fill('#moviePrice', '13.70');
+    await page.click('#addMovieBtn');
+    await expect(page.locator('.stub-title')).toHaveText('Gravel Orchard');
+    await expect(page.locator('#formError')).toContainText('blocking saved data');
+  }],
+
   ['Enter saves, and a second tap on the emptied form is ignored', async ({ open, expect }) => {
     const page = await open();
     await page.fill('#moviePrice', '7.15');
@@ -88,9 +118,11 @@ export default [
   ['once the stub is torn off, the page works while the ticket is still there', async ({ open, expect }) => {
     const page = await open({ phone: true, motion: true });
     await page.clock.pauseAt(NOW); // the ticket moves only in runFor, so it can't leave early on a slow machine
+    await page.fill('#movieTitle', '🎬 Night');
     await page.fill('#moviePrice', '13.70');
     await page.tap('#addMovieBtn');
     await page.clock.runFor(700);
+    await expect(page.locator('.tk-main-part .tk-poster span')).toHaveText('🎬N');
     const box = await page.locator('.tk').boundingBox();
     const x = box.x + box.width * 0.85, y = box.y + box.height * 0.4;
     await page.mouse.move(x, y);

@@ -35,10 +35,27 @@ export default [
     expect((await saved(page))[0].director).toBe('');
   }],
 
+  ['the arrow keys keep the highlighted result in view', async ({ open, expect }) => {
+    const page = await open({ key: 'made-up-key' });
+    const results = Array.from({ length: 8 }, (_, i) => ({ id: i + 1, title: `Paper ${i}`, release_date: '2031-01-01' }));
+    await page.route('**/search/movie**', route => route.fulfill({ json: { results }, headers: { 'access-control-allow-origin': '*' } }));
+    await type(page, 'paper');
+    await expect(page.locator('.dd-item')).toHaveCount(8);
+    const inView = () => page.evaluate(() => {
+      const list = document.querySelector('#titleDropdown').getBoundingClientRect(), item = document.querySelector('.dd-item.active').getBoundingClientRect();
+      return item.top >= list.top - 1 && item.bottom <= list.bottom + 1;
+    });
+    for(const key of [...Array(8).fill('ArrowDown'), ...Array(7).fill('ArrowUp')]){
+      await page.keyboard.press(key);
+      expect(await inView()).toBe(true);
+    }
+    await expect(page.locator('.dd-item.active')).toHaveText(/Paper 0/);
+  }],
+
   ['without a key it says so, and a key saved in the menu turns search on', async ({ open, expect }) => {
     const page = await open();
     await type(page, 'paper');
-    await expect(page.locator('.dd-empty')).toContainText('Add a TMDB API key');
+    await expect(page.locator('.dd-empty')).toContainText('Add a TMDB API key in the ☰ menu');
     await page.click('#settingsBtn');
     await page.fill('#tmdbKey', '  made-up-key ');
     await page.click('#saveKeyBtn');
