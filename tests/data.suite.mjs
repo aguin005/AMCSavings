@@ -28,6 +28,20 @@ export default [
     await expect(outlined).toHaveText(['Birch']);
   }],
 
+  ['a large price fits on its stub', async ({ open, expect }) => {
+    const page = await open({ phone: true, movies: [mv({ price: 12345.67 }), mv({ price: 9.4 })] });
+    for(const width of [390, 320]){
+      await page.setViewportSize({ width, height: 700 });
+      await page.tap('[data-tab-btn="stubs"]');
+      const sizes = await page.evaluate(() => [...document.querySelectorAll('.stub-amount')].map(box => {
+        const range = document.createRange();
+        range.selectNodeContents(box.querySelector('.val'));
+        return Math.round(box.clientWidth - range.getBoundingClientRect().width);
+      }));
+      expect(Math.min(...sizes)).toBeGreaterThanOrEqual(0);
+    }
+  }],
+
   ['a redraw makes no new formatter per price or date', async ({ open, expect }) => {
     const page = await open({ movies: [mv({ id: 'a', title: 'Alder', date: '2031-04-02', price: 1234.5, fee: 1 }), mv({ id: 'b', title: 'Birch', date: '2029-09-09', price: 7 }), mv({ id: 'c', title: 'Cedar' })] });
     await page.evaluate(() => {
@@ -137,6 +151,20 @@ export default [
     await expect(page.locator('.stub-title')).toHaveText(['Cedar']);
     await expect(page.locator('#statSubCost')).toHaveText('$26.00');
     await expect(page.locator('#tmdbKey')).toHaveValue('from-backup');
+  }],
+
+  ['the tabs work with the menu open, right after an import', async ({ open, expect }) => {
+    const page = await open({ phone: true, movies: two(), sub: [period('2031-07-01')] });
+    await page.tap('#settingsBtn');
+    await page.setInputFiles('#importFile', { name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) });
+    await page.tap('[data-import="replace"]');
+    await expect(page.locator('#dataStatus')).toContainText('Imported.');
+    for(const tab of ['stubs', 'stats', 'savings', 'home']){
+      if(!await page.locator('#settingsDropdown').isVisible()) await page.tap('#settingsBtn');
+      await page.tap(`[data-tab-btn="${tab}"]`);
+      await expect(page.locator('body')).toHaveAttribute('data-active-tab', tab);
+      await expect(page.locator('#settingsDropdown')).toBeHidden();
+    }
   }],
 
   ['a backup there is no room for leaves everything as it was', async ({ open, expect }) => {

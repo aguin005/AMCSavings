@@ -1798,6 +1798,7 @@
       if(m.director) metaBits.push(`Dir. ${m.director}`);
       if(m.genres && m.genres.length) metaBits.push(m.genres.join(', '));
       const meta = escapeHtml(metaBits.join(' \u00B7 '));
+      const amount = fmtMoney(Number(m.price || 0) + Number(m.fee || 0)); // its length sizes it, so a long one fits the stub
       const fields = [['Date', stubDate(m.date) || 'No date'], ['Time', m.time ? fmtTime(m.time) : ''], ['Seat', seatLabel(m)]]
         .filter(f => f[1]).map(([k, v]) => `<div><dt>${k}</dt><dd>${escapeHtml(v)}</dd></div>`).join('');
       return `
@@ -1813,7 +1814,7 @@
         </div>
         <div class="stub-amount">
           <span class="stub-admit">Admit one</span>
-          <span class="val">${fmtMoney(Number(m.price || 0) + Number(m.fee || 0))}</span>
+          <span class="val" style="--len:${amount.length}">${amount}</span>
           ${m.fee ? `<span class="stub-fee-note">incl. ${fmtMoney(Number(m.fee))} fee</span>` : ''}
           <span class="stub-barcode" aria-hidden="true"></span>
           <div class="stub-actions">
