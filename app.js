@@ -2,7 +2,7 @@
   // The page and this script are cached separately, so right after an update a browser can pair
   // an old cached page with this script. Reload once to get the matching page rather than run
   // against markup this script doesn't know. Keep BUILD equal to data-build in index.html.
-  const BUILD = '26';
+  const BUILD = '27';
   try {
     if(document.documentElement.getAttribute('data-build') !== BUILD){
       // A reload has just re-checked the page with the server, so another one can't help
@@ -1222,9 +1222,10 @@
   };
 
   // One chart column. A column with movies is a button; the whole column, not just the bar, is its target.
-  function barColumn(chart, key, count, heightPct, barClass, axisLabel, labelClass, name, peak){
+  // share is the bar's part of the tallest one, 0 to 1; the CSS turns it into a height that leaves room for the count
+  function barColumn(chart, key, count, share, barClass, axisLabel, labelClass, name, peak){
     const inner = `<div class="month-bar-count">${count || ''}</div>
-        <div class="month-bar${barClass}" style="height:${heightPct}%"></div>
+        <div class="month-bar${barClass}"${count ? ` style="--share:${share}"` : ''}></div>
         <div class="month-bar-label${labelClass}">${axisLabel}</div>`;
     return count
       ? `<button type="button" class="month-bar-col bar-hit${peak ? ' peak' : ''}" data-chart="${chart}" data-key="${key}" aria-expanded="false"
@@ -1389,7 +1390,7 @@
     barCharts.month.bars = new Map();
 
     if(years.length === 0){
-      $('monthChart').innerHTML = '<div class="empty-state">No dated movies logged yet — add a "date seen" to see this chart.</div>';
+      $('monthChart').innerHTML = '<div class="empty-state">No dated movies logged yet. Add a "date seen" to see this chart.</div>';
       $('yearLabel').textContent = '—';
       nav.style.display = 'none';
       selectedYear = null;
@@ -1406,11 +1407,10 @@
     const max = Math.max(...counts, 1);
 
     $('monthChart').innerHTML = counts.map((c, i) => {
-      const heightPct = c > 0 ? Math.max((c / max) * 100, 6) : 2;
       const key = `${selectedYear}-${String(i + 1).padStart(2, '0')}`;
       const name = `${MONTH_NAMES[i]} ${selectedYear}`;
       if(c) barCharts.month.bars.set(key, { label: name, phrase: `in ${name}`, movies: newestFirst(lists[selectedYear][i]) });
-      return barColumn('month', key, c, heightPct, c === max ? '' : ' muted', MONTH_LABELS[i], '', name, c === max);
+      return barColumn('month', key, c, c / max, c === max ? '' : ' muted', MONTH_LABELS[i], '', name, c === max);
     }).join('');
     applyBarSelection('month');
 
@@ -1645,11 +1645,10 @@
     let cols = '';
     for(let h = first; h <= last; h++){
       const c = counts[h] || 0;
-      const heightPct = c > 0 ? Math.max((c / peakCount) * 100, 6) : 2;
       const hh = h % 24;
       const name = `Between ${fmtHourSpan(h)}`;
       if(c) barCharts.hour.bars.set(String(h), { label: name, phrase: `between ${fmtHourSpan(h)}`, movies: newestFirst(byHour[h]) });
-      cols += barColumn('hour', h, c, heightPct, c === peakCount ? '' : ' muted', `${hh % 12 || 12}${hh < 12 ? 'a' : 'p'}`, (h - first) % 2 ? ' alt' : '', name, c === peakCount);
+      cols += barColumn('hour', h, c, c / peakCount, c === peakCount ? '' : ' muted', `${hh % 12 || 12}${hh < 12 ? 'a' : 'p'}`, (h - first) % 2 ? ' alt' : '', name, c === peakCount);
     }
 
     const missing = movies.length - hours.length;

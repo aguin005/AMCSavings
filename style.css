@@ -662,6 +662,7 @@
     padding-top:22px;
     background:linear-gradient(var(--chart-base), var(--chart-base)) left bottom 21px / 100% 1px no-repeat;
   }
+  .month-chart:has(.empty-state){display:block; height:auto; padding-top:0; background:none;} /* no baseline through the words */
   .month-bar-col{
     flex:1;
     min-width:0;
@@ -687,10 +688,12 @@
   .month-bar{
     width:100%;
     max-width:24px;
+    height:2%;
     background:var(--bar);
     border-radius:4px 4px 0 0;
     transition:height 0.25s ease, opacity 0.15s ease;
   }
+  .month-bar[style]{height:max(6%, (100% - 42px) * var(--share));} /* 42px: the count above and the label below */
   .month-bar-label{
     height:21px;
     padding-top:7px;
