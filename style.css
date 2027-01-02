@@ -1487,6 +1487,38 @@
     .money{display:none;}
   }
 
+  /* Replay your year: held and slid, the screen shows the real line of the last 12 months, the dot under the finger
+     and the movie seen last. At rest none of it can be seen. */
+  .screen.replays{touch-action:pan-y pinch-zoom; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent; cursor:ew-resize;}
+  .trend-art, .year-art, .screen > .year-film{transition:opacity 0.24s ease;}
+  .year-art{position:absolute; inset:0; overflow:hidden; pointer-events:none; opacity:0; color:var(--gain); --glow:var(--gain-glow); transition:opacity 0.24s ease, color 0.2s ease;}
+  .behind .year-art{color:var(--loss); --glow:var(--loss-glow);}
+  .year-chart{position:absolute; inset:0; width:100%; height:100%; overflow:visible; opacity:0.28;}
+  .year-so-far{position:absolute; inset:0; overflow:hidden; will-change:transform;}
+  .year-so-far .year-chart{opacity:1; filter:drop-shadow(0 0 6px var(--glow)); will-change:transform;}
+  .year-art .trend-area{fill:url(#yearFill);}
+  .year-zero{position:absolute; left:0; right:0; height:1px; opacity:0.42; background:repeating-linear-gradient(90deg, rgba(255,255,255,0.5) 0 3px, transparent 3px 8px);}
+  .year-dot{position:absolute; left:0; top:0; width:10px; height:10px; margin:-5px 0 0 -5px; will-change:transform;}
+  .year-dot::after{content:""; position:absolute; inset:0; border-radius:50%; background:#FFFFFF; box-shadow:0 0 10px 2px var(--glow); transition:transform 0.2s ease;}
+  .screen > .year-film{position:absolute; inset:0; z-index:-1; overflow:hidden; opacity:0;}
+  .year-film img{position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 46%; transform:scale(1.04); opacity:0; transition:opacity 0.18s ease;}
+  .year-film img.on{opacity:1;}
+  .year-film::after{content:""; position:absolute; inset:0; z-index:1; background:radial-gradient(78% 90% at 50% 52%, rgba(8,9,14,0.66), rgba(8,9,14,0.42) 78%, rgba(8,9,14,0.56)), linear-gradient(rgba(8,9,14,0.18), rgba(8,9,14,0.34));}
+  .replaying .trend-art{opacity:0;}
+  .replaying .year-art, .replaying > .year-film{opacity:1;}
+  .replaying .year-dot::after{transform:scale(1.25);}
+  .screen :is(.headline-sub, .headline-calc, .eyebrow){transition:color 0.2s ease;}
+  .replaying :is(.headline-sub, .headline-calc, .eyebrow){color:#F5F5F7; text-shadow:0 1px 8px rgba(0,0,0,0.85);}
+  .replaying .headline-wrap .headline-number{text-shadow:0 2px 18px rgba(0,0,0,0.7);}
+  .replay-totals :is(.headline-number, .headline-calc, .headline-sub, .eyebrow){max-width:100%; overflow:hidden; white-space:nowrap; text-overflow:ellipsis;}
+  .replay-totals .headline-number{overflow:visible;}
+  .replay-totals :is(.headline-number, .headline-calc, .num){font-variant-numeric:tabular-nums;}
+  /* The words that tell of it once, in the place of the line below the total */
+  .screen > .screen-hint{height:17px; margin-top:-17px; font-size:13px; line-height:17px; color:#F5F5F7; white-space:nowrap; opacity:0; transition:opacity 0.3s ease; pointer-events:none;}
+  .hinting > .screen-hint{opacity:1;}
+  .screen .headline-calc{transition:color 0.2s ease, opacity 0.3s ease;}
+  .hinting > .headline-calc{opacity:0;}
+
   /* Phones and tablets */
   html{-webkit-text-size-adjust:100%; text-size-adjust:100%;} /* no text enlarging when a phone turns sideways */
   button, input, .pick-item, .dd-item{touch-action:manipulation;} /* quick double taps on chips never zoom the page */

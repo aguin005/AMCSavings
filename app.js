@@ -2,7 +2,7 @@
   // The page and this script are cached separately, so right after an update a browser can pair
   // an old cached page with this script. Reload once to get the matching page rather than run
   // against markup this script doesn't know. Keep BUILD equal to data-build in index.html.
-  const BUILD = '28';
+  const BUILD = '29';
   try {
     if(document.documentElement.getAttribute('data-build') !== BUILD){
       // A reload has just re-checked the page with the server, so another one can't help
@@ -56,6 +56,7 @@
     const [h, m] = hhmm.split(':').map(Number);
     return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
   };
+  const signed = (n) => `${n < 0 ? '\u2212' : ''}${fmtMoney(Math.abs(n))}`;
   const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
   // ===== Motion =====
@@ -553,11 +554,12 @@
     return new Date(year, month, Math.min(day, daysInMonth)); // Jan 31 bills on Feb 28
   }
 
-  // Counts monthly bills from a period's start through its end (or today, if still active)
-  function periodCycles(period){
+  // Counts monthly bills from a period's start through its end (or today, if still active). For an earlier day than
+  // today, give it as day.
+  function periodCycles(period, day){
     const start = parseDate(period.start);
     if(!start) return { count: 0, last: null };
-    const today = new Date();
+    const today = day ? new Date(day) : new Date();
     today.setHours(0, 0, 0, 0);
     const end = parseDate(period.end);
     if(period.end && !end) return { count: 0, last: null }; // a mistyped To date, not a period that is still active
@@ -570,8 +572,20 @@
     return { count, last };
   }
 
-  function subscriptionCost(periods){
-    return periods.reduce((sum, p) => sum + (parseFloat(p.price) || 0) * periodCycles(p).count, 0);
+  function billDates(period){
+    const start = parseDate(period.start);
+    return Array.from({ length: periodCycles(period).count }, (_, k) => billDateInMonth(start.getFullYear(), start.getMonth() + k, start.getDate()));
+  }
+
+  function subscriptionCost(periods, day){
+    return periods.reduce((sum, p) => sum + (parseFloat(p.price) || 0) * periodCycles(p, day).count, 0);
+  }
+
+  // The totals on the big screen and in the row below it, for these movies and the bills up to today (or up to day)
+  function totalsOf(movies, periods, day){
+    const tickets = movies.reduce((sum, m) => sum + Number(m.price || 0) + Number(m.fee || 0), 0);
+    const paid = subscriptionCost(periods, day);
+    return { movies: movies.length, minutes: movies.reduce((sum, m) => sum + (Number(m.runtime) || 0), 0), tickets, paid, net: toCents(tickets - paid) };
   }
 
   // Returns the draft indexes of the first two periods that bill the same stretch of time
@@ -1642,17 +1656,13 @@
   function billsByMonth(periods){
     const months = new Map();
     periods.forEach(p => {
-      const start = parseDate(p.start);
-      if(!start) return;
-      const total = periodCycles(p).count;
-      for(let k = 0; k < total; k++){
-        const d = billDateInMonth(start.getFullYear(), start.getMonth() + k, start.getDate());
+      billDates(p).forEach(d => {
         const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
         const b = months.get(key) || { count: 0, cost: 0 };
         b.count += 1;
         b.cost += parseFloat(p.price) || 0;
         months.set(key, b);
-      }
+      });
     });
     return months;
   }
@@ -1883,11 +1893,9 @@
   function render(){
     const movies = loadMovies();
     const sub = loadSub();
+    replay.reset(movies);
 
-    const ticketValue = movies.reduce((sum, m) => sum + Number(m.price || 0) + Number(m.fee || 0), 0);
-    const subCost = subscriptionCost(sub.periods);
-    const net = toCents(ticketValue - subCost);
-    const totalMinutes = movies.reduce((sum, m) => sum + (Number(m.runtime) || 0), 0);
+    const { tickets: ticketValue, paid: subCost, net, minutes: totalMinutes } = totalsOf(movies, sub.periods);
     const moviesMissingRuntime = movies.filter(m => !m.runtime).length;
 
     const total = (id, value, text) => setTotal($(id), value, (v) => { $(id).textContent = text(v); });
@@ -1930,7 +1938,7 @@
     }
     if(headlineKick) headlineKick.textContent = kick;
     // Rolling past zero, the number turns from orange to white on the way
-    const headlineText = (v) => movies.length === 0 ? '$0' : `${v < 0 ? '\u2212' : ''}${fmtMoney(Math.abs(v))}`;
+    const headlineText = (v) => movies.length === 0 ? '$0' : signed(v);
     setTotal(headline, net, (v) => {
       const text = headlineText(toCents(v));
       headline.textContent = text;
@@ -2157,6 +2165,306 @@
     exitEdit();
     markEditing();
   });
+
+  // ===== Replay your year: hold the big screen and slide =====
+  // While a finger (or the mouse) holds the screen and slides, the drawn line gives way to the real one: every movie
+  // and every bill of the last 12 months, today on the right. The dot stays under the finger, the four totals show
+  // what they were on that day, and the movie seen last is on the screen. Let go and it springs back to today.
+  // Nothing is saved by it. Up and down still scrolls the page.
+  const LS_REPLAYED = 'alist_ledger_seen_replay'; // set once the gesture has been used, or has shown itself
+  const replay = (() => {
+    const screen = document.querySelector('.screen'), marquee = screen.parentElement;
+    const find = (cls) => screen.querySelector(`.${cls}`);
+    const reel = find('year-film'), zero = find('year-zero'), soFar = find('year-so-far'), dot = find('year-dot'), words = find('screen-hint');
+    const number = $('headlineNumber'), TEXTS = ['headlineKick', 'headlineSub', 'headlineCalc', 'headlineNumber', 'statMovies', 'statHours', 'statTicketValue', 'statSubCost'];
+    const LEFT = 10, RIGHT = 590, RAMP = 30; // on the 600 by 200 screen: where the line begins and ends, and the widest slope between two levels
+    let year = null;  // what is played, read again after every change: { start, days, states, points, longest }
+    let on = false;   // the real year is on the screen
+    let leaving = false, pos = 1, vel = 0, slip = 0, lift = 0, finger = null, shown = null, before = null, restLen = 0, raf = 0, last = 0, pictured = null, box = null;
+
+    // The same curve as the screen's own edge, for the movie on it
+    const edge = Array.from({ length: 25 }, (_, i) => [i / 24, 0.5 + 20 * (i / 24) * (1 - i / 24)]);
+    reel.style.clipPath = `polygon(${[...edge.map(([x, y]) => [x, y]), ...edge.reverse().map(([x, y]) => [x, 100 - y])].map(([x, y]) => `${(x * 100).toFixed(2)}% ${y.toFixed(2)}%`).join(', ')})`;
+
+    // Everything that happened, with the totals after each day
+    function read(){
+      const movies = loadMovies(), { periods } = loadSub(), now = new Date(), today = dayNumber(now);
+      const dayOf = (n) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + n - today);
+      const yearBefore = (n) => { const d = dayOf(n); return dayNumber(new Date(d.getFullYear() - 1, d.getMonth(), d.getDate() + 1)); };
+      const seen = newestFirst(movies.filter(m => parseDate(m.date))).reverse().map(m => ({ m, day: dayNumber(parseDate(m.date)) })).filter(s => s.day <= today);
+      const happened = [...new Set([...seen.map(s => s.day), ...periods.flatMap(billDates).map(dayNumber)])].sort((a, b) => a - b);
+      const first = happened[0], latest = happened[happened.length - 1];
+      // The last 12 months, less when it all began later, more when nothing has happened since
+      const start = Math.max(yearBefore(latest < yearBefore(today) ? latest : today), Math.min(first - 1, today - 7)), days = today - start;
+      const states = [start, ...happened.filter(d => d > start && d < today)].map(day => {
+        const until = seen.filter(s => s.day <= day);
+        return { day: day - start, ...totalsOf(until.map(s => s.m), periods, dayOf(day)), film: until.length ? until[until.length - 1].m : null };
+      });
+      // Today is exactly what the app shows at rest, with the movies that have no date or a later one
+      states.push({ day: days, ...totalsOf(movies, periods), film: seen[seen.length - 1].m });
+
+      const nets = states.map(s => s.net), top = Math.max(...nets), low = Math.min(...nets);
+      const x = (day) => LEFT + day / days * (RIGHT - LEFT), y = (v) => top > low ? 178 - (v - low) / (top - low) * 164 : 96;
+      const points = [];
+      states.forEach((s, i) => {
+        if(i && x(s.day) - x(states[i - 1].day) > RAMP) points.push([x(s.day) - RAMP, y(nets[i - 1])]); // level until it happens
+        points.push([x(s.day), y(s.net)]);
+      });
+      const line = points.map(([px, py], i) => `${i ? 'L' : 'M'}${px.toFixed(1)} ${py.toFixed(1)}`).join(' ');
+      screen.querySelectorAll('.year-art .trend-line').forEach(el => el.setAttribute('d', line));
+      screen.querySelectorAll('.year-art .trend-area').forEach(el => el.setAttribute('d', `${line} L${RIGHT} 200 L${LEFT} 200 Z`));
+      zero.hidden = !(low <= 0 && top > 0);
+      zero.style.top = `${y(0) / 2}%`;
+      year = { days, states, points, dayOf: (n) => dayOf(start + n), longest: Math.max(...nets.map(v => signed(v).length)) };
+      for(let i = states.length - 1; i >= 0; i--) picture(states[i].film); // from today back, as a hand goes
+    }
+    const pictures = new Map(); // poster path -> its picture, in the film once it is there
+    function picture(m){
+      if(!m || !m.posterPath) return null;
+      let img = pictures.get(m.posterPath);
+      if(!img){
+        img = new Image();
+        pictures.set(m.posterPath, img);
+        img.alt = '';
+        img.draggable = false;
+        img.onload = () => reel.append(img);
+        img.onerror = () => pictures.delete(m.posterPath); // no connection: the next time tries again
+        img.src = TMDB_IMG_LG + m.posterPath;
+      }
+      return img;
+    }
+    const stateOn = (day) => { let found = year.states[0]; for(const s of year.states){ if(s.day > day) break; found = s; } return found; };
+    function heightAt(x){
+      const { points } = year;
+      let i = 1;
+      while(i < points.length - 1 && points[i][0] < x) i++;
+      const [ax, ay] = points[i - 1], [bx, by] = points[i];
+      return bx === ax ? by : ay + (by - ay) * Math.min(1, Math.max(0, (x - ax) / (bx - ax)));
+    }
+
+    function put(id, text){ if($(id).textContent !== text) $(id).textContent = text; }
+    const appear = (...ids) => { if(!calmMotion()) ids.forEach(id => $(id).animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: 'ease-out' })); };
+    // The number makes room for the longest amount of the year, or takes it back, without a jump
+    function fitNumber(length, height){
+      const size = () => parseFloat(getComputedStyle(number).fontSize), was = size();
+      number.style.lineHeight = height; // the rows below stay where they are
+      number.style.setProperty('--len', length);
+      const ratio = was / size();
+      if(Math.abs(ratio - 1) > 0.01 && !calmMotion()) number.animate([{ scale: ratio }, { scale: 1 }], { duration: 240, easing: 'ease-out' });
+    }
+    function begin(){
+      hideWords();
+      if(on && !leaving) return;
+      if(!on) prepare();
+      on = true; leaving = false;
+      fitNumber(Math.max(year.longest, restLen), `${number.offsetHeight}px`);
+      screen.classList.add('replaying');
+      appear('headlineKick', 'headlineSub');
+    }
+    function prepare(){
+      if(!year) read();
+      totals.forEach(t => { // a total still on its way is there now
+        if(t.at === t.to) return;
+        cancelAnimationFrame(t.raf);
+        if(!t.raf && t.begin) t.begin();
+        t.raf = 0; t.at = t.to;
+        t.write(t.to);
+      });
+      before = TEXTS.map(id => [id, $(id).textContent]);
+      box = screen.getBoundingClientRect();
+      shown = { ...year.states[year.states.length - 1] };
+      restLen = Number(number.style.getPropertyValue('--len'));
+      pos = 1; vel = 0; slip = 0; lift = 0;
+      marquee.classList.add('replay-totals');
+      last = performance.now();
+      raf = requestAnimationFrame(step);
+    }
+    function restore(ids){ before.forEach(([id, text]) => { if(ids.includes(id)) put(id, text); }); }
+    // Back at today: the drawn line returns while the numbers reach their last cent
+    function leave(){
+      leaving = true;
+      screen.classList.remove('replaying', 'behind');
+      fitNumber(restLen, '');
+      restore(['headlineKick', 'headlineSub']);
+      appear('headlineKick', 'headlineSub');
+    }
+    function finish(){
+      if(!on) return;
+      cancelAnimationFrame(raf);
+      if(!leaving) leave();
+      restore(TEXTS);
+      on = leaving = false; finger = null; before = null;
+      const { net } = year.states[year.states.length - 1];
+      number.classList.toggle('negative', net < 0);
+      number.classList.toggle('gain', net >= 0);
+      marquee.classList.remove('replay-totals');
+      if(pictured) pictured.classList.remove('on');
+      pictured = null;
+    }
+    function step(now){
+      const dt = Math.max(0.001, Math.min(0.034, (now - last) / 1000));
+      last = now;
+      if(finger !== null){
+        slip *= Math.exp(-dt / 0.045); // the dot catches up with the finger in a moment, then stays under it
+        const to = Math.min(1, Math.max(0, finger + slip));
+        vel = vel * 0.6 + (to - pos) / dt * 0.4;
+        pos = to;
+      } else if(!showing){ // showing moves it by itself
+        // Let go: it springs back to today with the finger's own speed
+        for(let i = 0; i < 4; i++){ vel += (34 * (1 - pos) - 11.4 * vel) * dt / 4; pos += vel * dt / 4; }
+        if(pos < 0){ pos = 0; vel = Math.abs(vel) * 0.3; }
+        if(pos > 1 || 1 - pos < 0.002){ pos = 1; vel = 0; }
+        if(!leaving && 1 - pos < 0.012) leave();
+      }
+      lift += ((leaving ? 0 : 1) - lift) * (1 - Math.exp(-dt / 0.06));
+      draw(dt);
+      const end = year.states[year.states.length - 1];
+      if(leaving && pos === 1 && lift < 0.02 && shown.net === end.net && shown.tickets === end.tickets && shown.paid === end.paid){ shown = end; finish(); return; }
+      raf = requestAnimationFrame(step);
+    }
+    function draw(dt){
+      const day = leaving ? year.days : Math.round(pos * year.days), state = stateOn(day);
+      const x = LEFT + pos * (RIGHT - LEFT), rest = before && year.states[year.states.length - 1].net < 0 ? 186 : 14; // where the drawn line ends
+      const y = rest + (heightAt(x) - rest) * lift, left = (x / 600 - 1) * box.width;
+      soFar.style.transform = `translateX(${left.toFixed(2)}px)`;
+      soFar.firstElementChild.style.transform = `translateX(${(-left).toFixed(2)}px)`;
+      dot.style.transform = `translate(${(x / 600 * box.width).toFixed(2)}px, ${(y / 200 * box.height).toFixed(2)}px)`;
+      // The numbers roll after it and land on the exact amounts of that day
+      const near = calmMotion() ? 1 : 1 - Math.exp(-dt / 0.055);
+      ['net', 'tickets', 'paid', 'movies', 'minutes'].forEach(k => { shown[k] += (state[k] - shown[k]) * near; if(Math.abs(state[k] - shown[k]) < 0.006) shown[k] = state[k]; });
+      const net = toCents(shown.net);
+      put('headlineNumber', signed(net));
+      number.classList.toggle('negative', net < 0);
+      number.classList.toggle('gain', net >= 0);
+      put('headlineCalc', `${fmtMoney(shown.tickets)} tickets \u2212 ${fmtMoney(shown.paid)} membership`);
+      put('statMovies', String(Math.round(shown.movies)));
+      put('statHours', fmtHours(Math.round(shown.minutes)));
+      put('statTicketValue', fmtMoney(shown.tickets));
+      put('statSubCost', fmtMoney(shown.paid));
+      if(leaving) return;
+      screen.classList.toggle('behind', net < 0);
+      const date = year.dayOf(day), other = date.getFullYear() !== new Date().getFullYear();
+      put('headlineKick', day >= year.days ? 'Today' : `${net < 0 ? 'Behind on' : 'Saved by'} ${date.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: other ? 'numeric' : undefined })}`);
+      put('headlineSub', state.film ? state.film.title || 'Untitled' : 'before your first movie');
+      const img = picture(state.film), next = img && img.isConnected ? img : null;
+      if(next === pictured) return;
+      if(pictured) pictured.classList.remove('on');
+      if(next) next.classList.add('on');
+      pictured = next;
+    }
+
+    // ---- The hand ----
+    // A sideways slide, or a short hold, takes the year. Up or down belongs to the page, and so do the outer 20 px of a
+    // phone's screen, where a swipe goes back a page.
+    let down = null, hold = 0;
+    const along = (x) => ((x - box.left) / box.width * 600 - LEFT) / (RIGHT - LEFT);
+    function take(){
+      clearTimeout(hold);
+      down.taken = true;
+      try { screen.setPointerCapture(down.id); } catch(e){ /* works without it */ }
+      if(unseen) known();
+      showing = null;
+      begin();
+      box = screen.getBoundingClientRect();
+      finger = along(down.at);
+      slip = calmMotion() ? 0 : pos - finger;
+    }
+    screen.addEventListener('pointerdown', (e) => {
+      if(down || !e.isPrimary || e.button > 0 || !screen.classList.contains('replays')) return;
+      if(e.pointerType === 'touch' && (e.clientX < 20 || e.clientX > window.innerWidth - 20)) return;
+      down = { id: e.pointerId, x: e.clientX, y: e.clientY, at: e.clientX, taken: false, slid: false };
+      if(!year) read();
+      if(on) take(); // caught on its way back
+      else hold = setTimeout(take, 200);
+    });
+    screen.addEventListener('pointermove', (e) => {
+      if(!down || e.pointerId !== down.id) return;
+      const dx = Math.abs(e.clientX - down.x), dy = Math.abs(e.clientY - down.y);
+      down.at = e.clientX;
+      if(dx > 5 && dx >= dy) down.slid = true;
+      if(!down.slid && dy > 9){ letGo(e); return; } // scrolling the page
+      if(!down.taken && down.slid) take();
+      else if(down.taken) finger = along(e.clientX);
+    });
+    // Once it slides, a finger that wanders up or down does not scroll the page under it
+    screen.addEventListener('touchmove', (e) => { if(down && down.taken && down.slid && e.cancelable) e.preventDefault(); }, { passive: false });
+    function letGo(e){
+      if(!down || (e && e.pointerId !== down.id)) return;
+      if(e && e.type === 'lostpointercapture' && e.target !== screen) return; // a part of the screen that had the finger first
+      clearTimeout(hold);
+      const { taken } = down;
+      down = null; finger = null;
+      if(!taken || !on) return;
+      vel = Math.max(-5, Math.min(5, vel));
+      if(calmMotion()) finish();
+    }
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(type => screen.addEventListener(type, letGo));
+    screen.addEventListener('dragstart', (e) => e.preventDefault());
+    function stop(){
+      letGo();
+      showing = null;
+      finish();
+      hideWords();
+    }
+    document.addEventListener('visibilitychange', () => { if(document.hidden) stop(); });
+    window.addEventListener('resize', () => { // a phone turned sideways; Safari's bar coming and going changes only the height
+      if(!on) return;
+      const now = screen.getBoundingClientRect();
+      if(Math.abs(now.width - box.width) > 1) stop();
+      else box = now;
+    });
+
+    // ---- It shows itself once ----
+    // The first quiet moment with the screen in sight: the year goes back a little by itself and returns, with a few
+    // words below it. Any touch or key ends it, and it does not come again.
+    let showing = null, unseen = !storeOff && !store.getItem(LS_REPLAYED), quiet = 0, gone = 0;
+    function known(){ unseen = false; remember(LS_REPLAYED, '1'); }
+    function hideWords(){
+      clearTimeout(gone);
+      screen.classList.remove('hinting');
+    }
+    function wait(){
+      clearTimeout(quiet);
+      if(unseen) quiet = setTimeout(showItself, 2800);
+    }
+    function showItself(){
+      const r = screen.getBoundingClientRect(), typing = /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement && document.activeElement.tagName);
+      if(!unseen || !screen.classList.contains('replays')) return;
+      if(on || down || typing || editingId || tkActive || document.hidden || !r.height || r.top < 0 || r.bottom > Math.min(tabbarTop(), window.innerHeight)
+        || $('settingsDropdown').classList.contains('open') || document.documentElement.classList.contains('wrapped-open')){ wait(); return; }
+      read();
+      if(year.states.filter(s => s.film).length < 3) return; // too little to play yet
+      known();
+      screen.classList.add('hinting');
+      gone = setTimeout(hideWords, 12000);
+      if(calmMotion()) return;
+      begin();
+      screen.classList.add('hinting');
+      const from = performance.now();
+      const play = (now) => {
+        if(showing !== play) return;
+        const u = Math.min(1, (now - from) / 1500);
+        pos = 1 - 0.34 * (u < 0.5 ? 2 * u * u : 1 - 2 * (1 - u) ** 2);
+        vel = 0;
+        if(u < 1) requestAnimationFrame(play); else showing = null; // and the spring brings it back
+      };
+      showing = play;
+      requestAnimationFrame(play);
+    }
+    ['pointerdown', 'keydown'].forEach(type => document.addEventListener(type, () => { showing = null; hideWords(); wait(); }, true));
+    window.addEventListener('scroll', () => { if(unseen) wait(); }, { passive: true });
+
+    return {
+      // After every change: back to today at once, and the year is read again before it is played
+      reset(movies){
+        stop();
+        year = null;
+        const today = new Date();
+        screen.classList.toggle('replays', movies.some(m => { const d = parseDate(m.date); return d && d <= today; }));
+        wait();
+      }
+    };
+  })();
 
   // ===== The ticket tear: adding a stub tears it off a ticket =====
   // A ticket slides up with a slight tilt and waits for a hand: drag the red stub down and away and the tear
