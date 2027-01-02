@@ -160,9 +160,10 @@
   </div>
 
   <!-- On a phone the page is split into tabs (the bar at the bottom); this names the tab on all but Home -->
-  <div class="tab-head" aria-hidden="true">
-    <div class="tab-head-eyebrow">A-List Savings</div>
-    <div class="tab-head-title" id="tabTitle"></div>
+  <div class="tab-head">
+    <div class="tab-head-eyebrow" aria-hidden="true">A-List Savings</div>
+    <div class="tab-head-title" id="tabTitle" aria-hidden="true"></div>
+    <button type="button" class="wall-btn" aria-label="Show all posters" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><rect/><rect/><rect/><rect/></svg></button>
   </div>
 
   <div class="wrap">
@@ -302,10 +303,13 @@
       </div>
 
       <div class="panel" id="stubsPanel" data-tab="stubs">
+        <!-- Stubs or posters: on a phone this button is beside the menu (in .tab-head) -->
+        <button type="button" class="wall-btn" aria-label="Show all posters" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><rect/><rect/><rect/><rect/></svg></button>
         <h2>Ticket Stubs</h2>
         <div id="stubList" class="stub-list">
           <div class="empty-state">No movies logged yet. Add your first ticket stub in the Box Office Window.</div>
         </div>
+        <div id="stubWall" class="wall"></div>
       </div>
     </div>
   </div>

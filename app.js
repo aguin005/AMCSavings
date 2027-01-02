@@ -1257,7 +1257,7 @@
     if(moving) tabScroll[prev] = window.scrollY;
     currentTab = id;
     document.body.dataset.activeTab = id;
-    if(moving && id === 'stubs' && !tabScroll.stubs && !opts.keepScroll) drawStubsLater();
+    if(moving && id === 'stubs' && !tabScroll.stubs && !opts.keepScroll && !wall.shown()) drawStubsLater();
     document.querySelectorAll('[data-tab]').forEach(el => el.classList.toggle('tab-off', el.dataset.tab !== id));
     document.querySelectorAll('[data-tab-btn]').forEach(b => {
       if(b.dataset.tabBtn === id) b.setAttribute('aria-current', 'page');
@@ -1273,7 +1273,7 @@
   function slideTabIn(id, prev){
     if(calmMotion()) return;
     const order = Object.keys(TAB_TITLES), x = order.indexOf(id) > order.indexOf(prev) ? 28 : -28;
-    const parts = { home: '.marquee > *, #boxOfficePanel', stubs: '.stub, #stubsPanel .empty-state' }[id] || `[data-tab="${id}"]`;
+    const parts = { home: '.marquee > *, #boxOfficePanel', stubs: '.stub, .wall, #stubsPanel .empty-state' }[id] || `[data-tab="${id}"]`;
     document.querySelectorAll(`.tab-head > *, ${parts}`).forEach(el => {
       if(!inSight(el.getBoundingClientRect())) return;
       el.animate([{ transform: `translateX(${x}px)` }, { transform: 'none' }], { duration: 340, easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)' });
@@ -1281,8 +1281,8 @@
     });
   }
   // A long list opens at once: the stubs far below the screen are drawn a few at a time after the slide
-  function drawStubsLater(){
-    const later = [...document.querySelectorAll('.stub')].slice(12);
+  function drawStubsLater(first = 12){
+    const later = [...$('stubList').querySelectorAll('.stub')].slice(first);
     later.forEach(stub => stub.classList.add('later'));
     const more = () => { later.splice(0, 6).forEach(stub => stub.classList.remove('later')); if(later.length) requestAnimationFrame(more); };
     setTimeout(more, 400);
@@ -1953,10 +1953,10 @@
     const list = $('stubList');
     if(movies.length === 0){
       list.innerHTML = '<div class="empty-state">No movies logged yet. Add your first ticket stub in the Box Office Window.</div>';
+      wall.draw([]);
       return;
     }
-    const watchedAt = (m) => `${m.date || ''} ${m.time || ''}`;
-    const sorted = [...movies].sort((a,b) => watchedAt(b).localeCompare(watchedAt(a)));
+    const sorted = newestFirst(movies);
     // A poster without a picture is tinted by the time of day, in the colors Wrapped uses for it
     const tints = { Morning: ['#FF4D1F', '#FFB020', '#FFF59A'], Afternoon: ['#FF4D1F', '#FFB020', '#FFF59A'],
       Evening: ['#7B3DFF', '#FF3DB4', '#FFA27A'], 'Late night': ['#4B2BFF', '#B44DFF', '#FF8BF0'] };
@@ -2021,20 +2021,8 @@
     });
     fresh.querySelectorAll('[data-del]').forEach(btn => {
       btn.addEventListener('click', () => {
-        const id = btn.getAttribute('data-del');
-        const movies = loadMovies();
-        const index = movies.findIndex(m => String(m.id) === String(id));
-        if(index < 0) return;
-        const [removed] = movies.splice(index, 1);
-        saveMovies(movies);
         const stub = btn.closest('.stub'), place = [...list.children].indexOf(stub);
-        goOut(stub, 40);
-        if(String(id) === String(editingId)){
-          resetMovieForm();
-          exitEdit();
-        }
-        glide(stubsShown, render);
-        offerUndo(removed, index);
+        if(!removeMovie(btn.getAttribute('data-del'))) return;
         // A keyboard or VoiceOver goes on from the stub that took its place
         const next = list.children[Math.min(place, list.children.length - 1)];
         (next.querySelector('[data-del]') || undoToast.querySelector('button')).focus({ preventScroll: true });
@@ -2046,10 +2034,31 @@
       fresh.firstElementChild.drawnFrom = html;
       list.insertBefore(fresh.firstElementChild, list.children[i]);
     });
+    wall.draw(sorted);
     markEditing();
   }
 
   const stubsShown = () => [...$('stubList').children];
+  const stubOf = (id) => stubsShown().find(el => el.dataset.id === String(id));
+  // Draws again after a stub came or went, and lets the others slide to their new places, as stubs or on the wall
+  const redrawStubs = () => wall.shown() ? wall.regroup(render) : glide(stubsShown, render);
+
+  // From a stub, or from the ticket of an opened poster
+  function removeMovie(id){
+    const movies = loadMovies();
+    const index = movies.findIndex(m => String(m.id) === String(id));
+    if(index < 0) return false;
+    const [removed] = movies.splice(index, 1);
+    saveMovies(movies);
+    goOut(stubOf(id), 40);
+    if(String(id) === String(editingId)){
+      resetMovieForm();
+      exitEdit();
+    }
+    redrawStubs();
+    offerUndo(removed, index);
+    return true;
+  }
 
   // Remove takes one tap, so for a few seconds it can be taken back
   const undoToast = document.createElement('div');
@@ -2070,8 +2079,10 @@
       if(!movies.some(m => String(m.id) === String(movie.id))) movies.splice(Math.min(index, movies.length), 0, movie);
       saveMovies(movies);
       hideUndo();
-      glide(stubsShown, render);
-      comeIn(stubsShown().find(el => el.dataset.id === String(movie.id)), 40); // from the side it left by
+      redrawStubs();
+      if(wall.bringBack(movie.id)) return;
+      if(wall.shown()) comeIn(wall.spotOf(movie.id));
+      else comeIn(stubOf(movie.id), 40); // from the side it left by
     });
     undoToast.append(message, button);
     undoToast.hidden = false;
@@ -2150,6 +2161,7 @@
   // Moves the outline on its own: drawing every stub again takes a noticeable moment with 100 movies
   function markEditing(){
     document.querySelectorAll('#stubList .stub').forEach(el => el.classList.toggle('editing', el.dataset.id === String(editingId)));
+    wall.mark();
   }
   function exitEdit(){
     editingId = null;
@@ -2464,6 +2476,520 @@
         wait();
       }
     };
+  })();
+
+  // Opening Wrapped or a poster adds a step to the browser's history, so a phone's back button closes it instead of
+  // leaving the app. Closing it any other way takes that step back out.
+  let leavingStep = false;
+  const onStep = () => Boolean(history.state && (history.state.wrapped || history.state.poster));
+  const addStep = (name) => history.pushState({ [name]: true }, '');
+  function openStep(name){
+    if(name === 'poster') history.scrollRestoration = 'manual'; // going back leaves the page where the poster went back to
+    if(!leavingStep && !onStep()) addStep(name);
+  }
+  function closeStep(){
+    if(onStep() && !leavingStep){ leavingStep = true; history.back(); }
+  }
+  window.addEventListener('popstate', () => {
+    history.scrollRestoration = 'auto';
+    if(!leavingStep){ closeWrapped(); wall.close(); return; }
+    leavingStep = false;
+    if(wrapped) addStep('wrapped'); // opened again before the step was gone
+    else if(wall.isOpen()) openStep('poster');
+  });
+
+  // ===== Your wall of posters =====
+  // The Stubs tab shows the ticket stubs, or every poster at once: the button beside the menu folds one into the other,
+  // and the choice is remembered. A poster opens into its ticket: swipe sideways for the next movie, pull it down (or
+  // tap beside it) to put it back in its place. Edit and Remove on that ticket are the ones on the stub.
+  const LS_STUB_VIEW = 'alist_ledger_stub_view'; // 'wall', or anything else for the stubs
+  const LS_LOOKED = 'alist_ledger_seen_look';    // set once an opened poster has shown how it moves
+  const clamp = (v, low, high) => Math.min(high, Math.max(low, v));
+  // A movie's face: its poster, over a ticket printed with its title for when there is none or it does not load.
+  // --fs is the size of the title as a part of the poster's width (--pw): the largest that fits its words and lines.
+  function titleSize(title){
+    for(let size = 0.25; size > 0.182; size -= 0.006){
+      const room = 0.8 / (0.48 * size); // letters on a line
+      let lines = 1, used = 0, fits = true;
+      title.split(/\s+/).forEach(word => {
+        if(word.length > room) fits = false;
+        if(used && used + 1 + word.length > room){ lines++; used = word.length; } else used += (used ? 1 : 0) + word.length;
+      });
+      if(fits && lines * size <= 0.86) return size;
+    }
+    return 0.182;
+  }
+  // A word too long for a line breaks between syllables, near enough: before the last consonant that comes ahead of a
+  // vowel, keeping pairs like th and tr together, and with at least two letters before the hyphen and three after it
+  const syllables = (title) => title.replace(/\p{L}{9,}/gu, word =>
+    word.replace(/([aeiouyà-ÿ](?:ght|[^aeiouyà-ÿ]*?))(?=(?:[tcspw]h|[bcdfgkpt][rl]|qu|[^aeiouyà-ÿ])[aeiouyà-ÿ])/gi, (part, all, at) =>
+      at + part.length < 2 || word.length - at - part.length < 3 ? part : `${part}\u00AD`));
+  function posterFace(m, lazy, large){
+    const title = m.title || 'Untitled';
+    const picture = (base, cls) => `<img${cls} src="${base}${escapeAttr(m.posterPath)}" alt="" draggable="false"${lazy ? ' loading="lazy"' : ''}>`;
+    return `<span class="paper" style="--fs:${titleSize(title).toFixed(3)}" aria-hidden="true"><span>${escapeHtml(syllables(title))}</span></span>`
+      + (m.posterPath ? picture(TMDB_IMG, '') + (large ? picture(TMDB_IMG_LG, ' class="large"') : '') : '');
+  }
+  // Each picture shows once it is there (at once if it already is) and goes if it can't be
+  function watchPictures(el, failed){
+    el.querySelectorAll('img').forEach(img => {
+      const there = () => img.classList.add('there');
+      if(img.complete && img.naturalWidth){ img.style.transition = 'none'; there(); return; }
+      img.addEventListener('load', there);
+      img.addEventListener('error', () => { img.remove(); if(failed) failed(); });
+    });
+  }
+
+  const wall = (() => {
+    const panel = $('stubsPanel'), list = $('stubList'), grid = $('stubWall'), buttons = [...document.querySelectorAll('.wall-btn')];
+    let on = store.getItem(LS_STUB_VIEW) === 'wall', order = []; // the movies, newest first, as the stubs are
+    const shown = () => on && order.length > 0;
+    const spotOf = (id) => [...grid.children].find(el => el.dataset.id === String(id));
+    // Where a movie's poster is on the page
+    const placeOf = (id) => { const el = shown() ? spotOf(id) : stubOf(id); return el ? el.querySelector('button, .stub-poster') : null; };
+
+    // ---- The wall ----
+    function monthOf(m){
+      const d = parseDate(m.date);
+      return d ? `${MONTH_LABELS[d.getMonth()]}${d.getFullYear() === new Date().getFullYear() ? '' : ` ${d.getFullYear()}`}` : 'No date';
+    }
+    // Hangs what is new, takes down what is gone, and leaves the rest where it is
+    function hang(eager = 0){
+      const movies = new Set(order.map(m => String(m.id))), up = new Map();
+      [...grid.children].forEach(el => { if(movies.has(el.dataset.id)) up.set(el.dataset.id, el); else el.remove(); });
+      let month = '';
+      order.forEach((m, i) => {
+        const name = monthOf(m), label = name === month ? '' : name, drawnFrom = JSON.stringify([m.title, m.posterPath, m.date]);
+        let el = up.get(String(m.id));
+        if(!el || el.drawnFrom !== drawnFrom){
+          const old = el, title = m.title || 'Untitled', day = fmtDay(m.date, true);
+          el = document.createElement('div');
+          el.className = 'wall-spot';
+          el.dataset.id = m.id;
+          el.innerHTML = `<span class="wall-month"></span><button type="button" aria-label="${escapeAttr(day ? `${title}, ${day}` : title)}">${posterFace(m, i >= eager)}</button>`;
+          el.drawnFrom = drawnFrom;
+          watchPictures(el, () => { el.drawnFrom = ''; }); // the next redraw tries again
+          if(old) old.replaceWith(el);
+        }
+        month = name;
+        if(el.firstChild.textContent !== label) el.firstChild.textContent = label;
+        if(grid.children[i] !== el) grid.insertBefore(el, grid.children[i] || null);
+      });
+      measure();
+      mark();
+    }
+    // The titles on paper are sized by the width of a poster
+    function measure(){
+      const first = grid.querySelector('button');
+      if(first && first.offsetWidth) grid.style.setProperty('--pw', `${first.offsetWidth}px`);
+    }
+    if(window.ResizeObserver) new ResizeObserver(measure).observe(grid);
+    function mark(){ [...grid.children].forEach(el => el.classList.toggle('editing', el.dataset.id === String(editingId))); }
+    function dress(){ // the page and its buttons, for the view that is on
+      panel.classList.toggle('as-wall', shown());
+      buttons.forEach(b => {
+        b.hidden = !order.length;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-label', on ? 'Show ticket stubs' : 'Show all posters');
+      });
+    }
+    function draw(movies){
+      order = movies;
+      dress();
+      if(shown()) hang(); else grid.textContent = '';
+      if(S) changed();
+    }
+    // A poster that goes or comes lets the others slide over to their new places
+    function regroup(change){
+      if(calmMotion()){ change(); return; }
+      const boxes = () => new Map([...grid.children].map(el => [el.dataset.id, el.getBoundingClientRect()]));
+      const from = boxes();
+      change();
+      boxes().forEach((b, id) => {
+        const a = from.get(id);
+        if(!a || !(inSight(a) || inSight(b)) || (Math.abs(a.left - b.left) < 1 && Math.abs(a.top - b.top) < 1)) return;
+        spotOf(id).animate([{ transform: `translate(${a.left - b.left}px, ${a.top - b.top}px)` }, { transform: 'none' }], { duration: 360, easing: SETTLE });
+      });
+    }
+
+    // ---- From stubs to wall and back ----
+    let flight = [], landed = 0;
+    function toggle(){
+      if(!order.length) return;
+      const high = window.innerHeight, calm = calmMotion();
+      // Where every poster is now, also in the middle of a flight
+      const places = () => new Map([...(on ? grid : list).children].slice(0, 60).map(el => [el.dataset.id, el.querySelector('button, .stub-poster')]));
+      const was = places(), from = new Map([...was].map(([id, el]) => [id, el.getBoundingClientRect()]));
+      flight.forEach(a => a.cancel());
+      flight = [];
+      list.removeAttribute('style');
+      const box = { left: list.offsetLeft, top: list.offsetTop, width: list.offsetWidth };
+      on = !on;
+      remember(LS_STUB_VIEW, on ? 'wall' : 'stubs');
+      if(on) hang(50);
+      else {
+        list.querySelectorAll('img').forEach((img, i) => { if(i < 50) img.loading = 'eager'; }); // they are on the wall already
+        drawStubsLater(50);
+      }
+      dress();
+      measure();
+      const begin = (el, frames, options) => { const a = el.animate(frames, { fill: 'backwards', ...options }); flight.push(a); return a; };
+      if(calm){ begin(on ? grid : list, [{ opacity: 0 }, { opacity: 1 }], { duration: 160 }); return; }
+      clearTimeout(landed);
+      panel.classList.add('flying');
+      landed = setTimeout(() => panel.classList.remove('flying'), 620);
+      const moves = [];
+      places().forEach((el, id) => {
+        const a = from.get(id), b = el.getBoundingClientRect(), seen = b.bottom > -60 && b.top < high + 60;
+        if(!a || !a.width || !b.width || (!seen && !inSight(a))) return;
+        const top = clamp(a.top, -a.height - 90, high + 90);
+        moves.push([el, was.get(id), b, `translate(${a.left - b.left}px, ${top - b.top}px) scale(${a.width / b.width})`]);
+      });
+      moves.forEach(([el, old, b, transform]) => {
+        begin(el, [{ transform, transformOrigin: '0 0', zIndex: 1 }, { transform: 'none', transformOrigin: '0 0', zIndex: 1 }],
+          { duration: 440, delay: clamp(Math.round((b.top + b.left * 0.4) / 14), 0, 60), easing: 'cubic-bezier(0.22, 1.12, 0.36, 1)' }); // a small wave from the top left corner
+        // Without a picture the two views print the title differently: the one it had fades into the one it gets
+        if(el.querySelector('img') || old.querySelector('img')) return;
+        const print = (on ? old : old.firstElementChild).cloneNode(true);
+        print.classList.add('print');
+        el.append(print);
+        const fade = begin(print, [{ opacity: 1 }, { opacity: 0 }], { duration: 240, easing: 'ease-out', fill: 'both' });
+        fade.onfinish = fade.oncancel = () => print.remove();
+      });
+      if(on){ // the paper fades where it was
+        Object.assign(list.style, { display: 'flex', position: 'absolute', left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px` });
+        const fade = begin(list, [{ opacity: 1 }, { opacity: 0 }], { duration: 170, easing: 'ease-out', fill: 'forwards' });
+        fade.onfinish = () => { list.removeAttribute('style'); fade.cancel(); };
+        grid.querySelectorAll('.wall-month').forEach((el, i) => { if(i < 60 && el.textContent) begin(el, [{ opacity: 0 }, { opacity: 1 }], { duration: 220, delay: 220 }); });
+      } else {
+        [...list.children].filter(el => inSight(el.getBoundingClientRect())).forEach(el => {
+          begin(el, [{ backgroundColor: 'transparent', borderColor: 'transparent', boxShadow: 'none' }, {}], { duration: 260, delay: 160 });
+          el.querySelectorAll('.stub-info, .stub-amount').forEach(part => begin(part, [{ opacity: 0 }, { opacity: 1 }], { duration: 240, delay: 180 }));
+        });
+      }
+    }
+    buttons.forEach(b => b.addEventListener('click', toggle));
+    grid.addEventListener('click', (e) => { const spot = e.target.closest('.wall-spot button'); if(spot) open(spot.parentElement.dataset.id); });
+    list.addEventListener('click', (e) => { const poster = e.target.closest('.stub-poster'); if(poster) open(poster.closest('.stub').dataset.id); });
+    setTimeout(() => grid.querySelectorAll('img').forEach((img, i) => { if(i < 50) img.loading = 'eager'; }), 1500); // the first screen of a wall that was left open
+
+    // ---- One movie, up close ----
+    const look = document.createElement('div');
+    look.className = 'look';
+    look.hidden = true;
+    look.setAttribute('role', 'dialog');
+    look.setAttribute('aria-modal', 'true');
+    look.innerHTML = `<div class="look-dark"></div>
+      <p class="look-hint" aria-hidden="true"></p><span class="visually-hidden" aria-live="polite"></span>
+      <button type="button" class="look-close" aria-label="Put it back"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 3l12 12M15 3L3 15"/></svg></button>
+      <button type="button" class="look-step" data-step="-1">Previous movie</button><button type="button" class="look-step" data-step="1">Next movie</button>`;
+    document.body.append(look);
+    const dark = look.querySelector('.look-dark'), shut = look.querySelector('.look-close'), hint = look.querySelector('.look-hint'), says = look.querySelector('[aria-live]');
+    // While it is open: the slides by movie, the sizes, the hand, and four springs: near (0 in its place, 1 up close),
+    // page (the movie in the middle), drop (how far it is pulled down) and hole (the room a removed movie leaves before
+    // the ones after it have closed up)
+    let S = null;
+    const spring = (x, to, k, damp, unit) => ({ x, to, v: 0, k, c: 2 * Math.sqrt(k) * damp, unit });
+    const pull = (s, dt) => { s.v += (s.k * (s.to - s.x) - s.c * s.v) * dt; s.x += s.v * dt; };
+    const rests = (s) => Math.abs(s.to - s.x) < 0.001 * s.unit && Math.abs(s.v) < 0.01 * s.unit;
+    const current = () => clamp(Math.round(S.page.to), 0, order.length - 1);
+
+    function size(){
+      const vw = window.innerWidth, vh = window.innerHeight, beside = vh < 480 && vw > vh; // a sideways phone has the ticket beside the poster
+      const tall = S.slides.get(S.id).ticket.offsetHeight || 150, room = 184; // a ticket with everything on it
+      const h = beside ? vh - 48 : Math.min(vw > 800 ? 480 : 372, vh - room - 160, vw * 0.62 * 1.5), w = h / 1.5;
+      const tw = Math.min(358, vw - 32 - (beside ? w + 56 : 0)), left = beside ? (vw - w - 24 - tw) / 2 : (vw - w) / 2;
+      const top = beside ? 24 : Math.max(60, (vh - h - tall - 24) / 2 - 12);
+      Object.assign(S, { vw, vh, w, h, top, left, beside, tw, gap: beside ? vw : w * 0.93 + 22, out: beside ? tw * 0.6 : tall * 0.8,
+        tx: beside ? left + w + 24 : (vw - tw) / 2, ty: beside ? (vh - tall) / 2 : top + h + 24 });
+      S.slides.forEach(fit);
+      hint.style.left = beside ? `${S.tx}px` : '';
+    }
+    function fit(s){
+      Object.assign(s.poster.style, { width: `${S.w}px`, height: `${S.h}px` });
+      s.poster.style.setProperty('--pw', `${S.w}px`);
+      Object.assign(s.ticket.style, { left: `${S.tx}px`, top: `${S.ty}px`, width: `${S.tw}px` });
+    }
+    function slideOf(m){
+      const id = String(m.id);
+      let s = S.slides.get(id);
+      if(s) return s;
+      const poster = document.createElement('div'), ticket = document.createElement('div'), stub = stubOf(id).cloneNode(true);
+      poster.className = 'look-poster';
+      ticket.className = 'look-ticket';
+      poster.innerHTML = `<div class="look-shade"></div><div class="look-face">${posterFace(m, false, true)}<div class="look-dim"></div></div>`;
+      watchPictures(poster);
+      stub.classList.remove('later', 'editing');
+      stub.querySelector('.stub-poster').remove();
+      ticket.append(stub);
+      ticket.inert = id !== S.id;
+      look.append(ticket, poster);
+      s = { poster, ticket, dim: poster.querySelector('.look-dim') };
+      S.slides.set(id, s);
+      if(S.w) fit(s);
+      return s;
+    }
+    function tell(){ // who it is, for a screen reader, and what its buttons reach
+      const at = current(), m = order[at];
+      S.id = String(m.id);
+      look.setAttribute('aria-label', m.title || 'Untitled');
+      if(S.told !== S.id){ if(S.told) says.textContent = `${m.title || 'Untitled'}, ${at + 1} of ${order.length}`; S.told = S.id; }
+      look.querySelectorAll('.look-step').forEach(b => { b.disabled = !order[at + Number(b.dataset.step)]; });
+      S.slides.forEach((s, id) => { s.ticket.inert = id !== S.id; });
+    }
+    function open(id){
+      if(S && S.near.to) return;
+      if(S && S.id === String(id)){ S.near = { ...spring(S.near.x, 1, 190, 0.86, 1), v: S.near.v }; enter(); return; } // tapped while it was on its way back
+      if(S) gone();
+      const at = order.findIndex(m => String(m.id) === String(id));
+      if(at < 0 || !placeOf(id)) return;
+      S = { id: String(id), slides: new Map(), near: spring(0, 1, 190, 0.86, 1), page: spring(at, at, 170, 0.95, 1), drop: spring(0, 0, 210, 0.9, 200), hole: spring(0, 0, 170, 0.95, 1), holeAt: 0, side: 0, hid: null, hand: null, raf: 0, last: 0 };
+      look.hidden = false;
+      slideOf(order[at]);
+      size();
+      if(calmMotion()) S.near.x = 1;
+      enter();
+      teach();
+    }
+    function enter(){
+      behind(true);
+      tell();
+      openStep('poster');
+      shut.focus({ preventScroll: true });
+      paint();
+      wake();
+    }
+    // The page behind it is out of reach while it is open
+    function behind(away){
+      document.documentElement.classList.toggle('look-open', away);
+      [...document.body.children].forEach(el => { if(el !== look && el !== undoToast) el.inert = away; });
+    }
+    function close(speed = 0){
+      if(!S || !S.near.to) return;
+      S.page.to = current();
+      S.hand = null;
+      tell();
+      const place = placeOf(S.id);
+      if(place){ // its place has to be on the screen to go back to
+        const r = place.getBoundingClientRect(), low = Math.min(tabbarTop(), window.innerHeight) - 12;
+        if(r.top < 12 || r.bottom > low) window.scrollBy({ top: r.top + r.height / 2 - window.innerHeight * 0.45, behavior: 'instant' });
+      }
+      hint.classList.remove('on');
+      S.near.to = 0; S.near.k = 150; S.near.c = 2 * Math.sqrt(150); S.near.v = -clamp(speed / 420, 0, 5);
+      if(calmMotion()) S.near.x = 0;
+      behind(false);
+      if(shown() && place) place.focus({ preventScroll: true });
+      closeStep();
+      wake();
+    }
+    function gone(){
+      if(!S) return;
+      cancelAnimationFrame(S.raf);
+      if(S.near.to){ behind(false); closeStep(); }
+      look.querySelectorAll('.look-poster, .look-ticket').forEach(el => el.remove());
+      if(S.hid) S.hid.classList.remove('away');
+      S = null;
+      look.hidden = true;
+      hint.classList.remove('on');
+    }
+    function wake(){ if(S && !S.raf){ S.last = performance.now(); S.raf = requestAnimationFrame(tick); } }
+    function tick(now){
+      const dt = clamp((now - S.last) / 1000, 0.001, 0.032) / 4, axis = S.hand && S.hand.axis;
+      S.last = now;
+      S.raf = 0;
+      for(let i = 0; i < 4; i++){
+        pull(S.near, dt);
+        pull(S.hole, dt);
+        if(axis !== 'x') pull(S.page, dt);
+        if(axis !== 'y' && S.near.to) pull(S.drop, dt);
+      }
+      if(axis !== 'y') S.side *= Math.exp(-dt * 4 / 0.07);
+      if(!S.near.to && S.near.x < 0.004){ gone(); return; }
+      const still = !S.hand && [S.near, S.page, S.drop, S.hole].every(rests);
+      if(still) [S.near, S.page, S.drop, S.hole].forEach(s => { s.x = s.to; s.v = 0; });
+      paint();
+      if(!still) S.raf = requestAnimationFrame(tick);
+    }
+    function paint(){
+      const near = S.near.x, page = S.page.x, now = S.near.to ? clamp(Math.round(page), 0, order.length - 1) : current(), pulled = Math.max(0, S.drop.x) / S.vh;
+      dark.style.opacity = (0.96 * clamp(near, 0, 1) * (1 - Math.min(0.75, pulled * 1.5))).toFixed(3);
+      shut.style.opacity = (clamp(near * 2 - 1, 0, 1) * (1 - Math.min(1, pulled * 5))).toFixed(3);
+      look.style.pointerEvents = S.near.to ? 'auto' : 'none';
+      // The open movie's own place stays empty until it is back
+      if(S.hidden !== order[now].id || !S.hid || !S.hid.isConnected){
+        if(S.hid) S.hid.classList.remove('away');
+        S.hidden = order[now].id;
+        S.hid = placeOf(S.hidden);
+        if(S.hid) S.hid.classList.add('away');
+      }
+      const r = near !== 1 && S.hid ? S.hid.getBoundingClientRect() : { left: S.left, top: S.vh, width: S.w };
+      const wanted = new Set();
+      for(let i = Math.max(0, now - 2); i <= Math.min(order.length - 1, now + 2); i++){
+        const s = slideOf(order[i]), off = i - page + (i >= S.holeAt ? S.hole.x : 0), far = Math.abs(off), middle = i === now;
+        wanted.add(s);
+        const held = 1 - 0.32 * Math.min(1, pulled * 1.6), drop = S.drop.x * (middle ? 1 : 0.2);
+        let k = (1 - 0.13 * Math.min(1, far)) * (middle ? held : 1), x = S.left + off * S.gap + (S.w - S.w * k) / 2 + (middle ? S.side : 0), y = S.top + drop + (S.h - S.h * k) / 2, round = 12;
+        if(middle && near !== 1){ // between its place on the page and here
+          const small = r.width / S.w;
+          x = r.left + (x - r.left) * near; y = r.top + (y - r.top) * near; k = small + (k - small) * near;
+          round = 8 / small + (12 - 8 / small) * clamp(near, 0, 1);
+        }
+        s.poster.style.transform = `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px) scale(${k.toFixed(4)})`;
+        s.poster.style.zIndex = middle ? 3 : 2;
+        s.poster.style.setProperty('--round', `${round.toFixed(1)}px`);
+        s.poster.firstChild.style.opacity = clamp(near, 0, 1).toFixed(3);
+        s.poster.style.opacity = middle ? 1 : (clamp(near * 1.6 - 0.6, 0, 1) * (1 - Math.min(1, pulled * 5))).toFixed(3);
+        s.dim.style.opacity = (0.5 * Math.min(1, far)).toFixed(3);
+        s.poster.style.visibility = middle || near > 0.02 ? 'visible' : 'hidden';
+        // The ticket slides out from behind the poster
+        const out = (clamp((near - 0.45) / 0.55, 0, 1.2) - 1) * S.out, show = clamp((near - 0.4) / 0.35, 0, 1) * (1 - Math.min(1, pulled * 4.5));
+        s.ticket.style.transform = `translate(${(off * S.vw * 0.98 + (S.beside ? out : 0)).toFixed(2)}px, ${((S.beside ? 0 : out) + drop * 0.4).toFixed(2)}px)`;
+        s.ticket.style.opacity = show.toFixed(3);
+        s.ticket.style.visibility = show < 0.01 || far > 1.05 ? 'hidden' : 'visible';
+      }
+      S.slides.forEach((s, id) => { if(!wanted.has(s)){ s.poster.remove(); s.ticket.remove(); S.slides.delete(id); } }); // only the nearest few exist
+    }
+    const moving = () => Math.abs(S.page.x - S.page.to) > 0.1 || S.hole.x > 0.1; // the second tap of a double tap is not for the next ticket
+    function go(to){
+      S.page.to = clamp(to, 0, order.length - 1);
+      tell();
+      wake();
+    }
+
+    // A change while it is open: a movie removed from its ticket, or brought back by Undo
+    function changed(){
+      const was = S.id, left = S.slides.get(was), at = order.findIndex(m => String(m.id) === was);
+      if(!order.length || !S.near.to){ gone(); return; }
+      if(at >= 0){ // still there, perhaps at another place in the row: nothing moves
+        S.page.x += at - Math.round(S.page.to);
+        S.page.to = at;
+      } else {
+        const index = clamp(Math.round(S.page.to), 0, order.length), focused = left.ticket.contains(document.activeElement);
+        S.slides.delete(was);
+        [left.poster, left.ticket].forEach(el => { // it falls away, and the next one comes in from the side
+          const fall = calmMotion() ? null : el.animate([{}, { opacity: 0, translate: '0 70px' }], { duration: 220, easing: 'ease-in', fill: 'forwards' });
+          el.inert = true;
+          if(fall) fall.onfinish = () => el.remove(); else el.remove();
+        });
+        S.page.x = S.page.to = index;
+        if(index === order.length) S.page.to = index - 1; // the last one: back to the one before it
+        else if(!calmMotion()){ S.hole.x = 1; S.hole.v = 0; S.holeAt = index; }
+        if(calmMotion()) S.page.x = S.page.to;
+        S.id = String(order[S.page.to].id);
+        const next = slideOf(order[S.page.to]).ticket;
+        next.inert = false;
+        if(focused) next.querySelector('.stub-del').focus({ preventScroll: true });
+      }
+      S.slides.forEach((s, id) => { if(!order.some(m => String(m.id) === id)){ s.poster.remove(); s.ticket.remove(); S.slides.delete(id); } });
+      tell();
+      wake();
+    }
+    function bringBack(id){ // after Undo, to the movie that is back
+      const at = order.findIndex(m => String(m.id) === String(id));
+      if(!S || !S.near.to || at < 0) return false;
+      go(at);
+      if(calmMotion()) S.page.x = at;
+      return true;
+    }
+
+    // ---- The hand ----
+    look.addEventListener('pointerdown', (e) => {
+      if(!S || S.hand || !e.isPrimary || e.button > 0 || e.target.closest('button')) return;
+      if(e.pointerType === 'touch' && (e.clientX < 20 || e.clientX > window.innerWidth - 20)) return; // the phone's own swipe back
+      e.preventDefault();
+      S.hand = { id: e.pointerId, x: e.clientX, y: e.clientY, axis: '', page: S.page.x, drop: S.drop.x, trail: [[e.timeStamp, e.clientX, e.clientY]] };
+      try { look.setPointerCapture(e.pointerId); } catch(err){ /* works without it */ }
+    });
+    look.addEventListener('pointermove', (e) => {
+      const h = S && S.hand;
+      if(!h || e.pointerId !== h.id) return;
+      h.trail.push([e.timeStamp, e.clientX, e.clientY]);
+      while(h.trail.length > 2 && e.timeStamp - h.trail[0][0] > 90) h.trail.shift();
+      const dx = e.clientX - h.x, dy = e.clientY - h.y;
+      if(!h.axis){
+        if(Math.hypot(dx, dy) < 6) return;
+        Object.assign(h, { axis: Math.abs(dx) > Math.abs(dy) ? 'x' : 'y', x: e.clientX, y: e.clientY, page: S.page.x, drop: S.drop.x });
+        hint.classList.remove('on');
+      } else if(h.axis === 'x'){
+        const p = h.page - dx / S.gap, end = order.length - 1; // past the ends it gives a little
+        S.page.x = p < 0 ? p * 0.3 : p > end ? end + (p - end) * 0.3 : p;
+        S.page.v = 0;
+      } else {
+        const y = h.drop + dy;
+        S.drop.x = y < 0 ? y * 0.25 : y;
+        S.drop.v = 0;
+        S.side = dx * 0.6;
+      }
+      wake();
+    });
+    function letGo(e){
+      const h = S && S.hand;
+      if(!h || e.pointerId !== h.id) return;
+      S.hand = null;
+      wake();
+      if(e.type !== 'pointerup') return; // a call came in: everything springs back
+      const a = h.trail[0], z = h.trail[h.trail.length - 1], dt = Math.max(16, z[0] - a[0]) / 1000, vx = (z[1] - a[1]) / dt, vy = (z[2] - a[2]) / dt;
+      if(h.axis === 'x'){
+        S.page.v = -vx / S.gap;
+        const start = Math.round(h.page);
+        go(clamp(Math.round(S.page.x + clamp(S.page.v * 0.16, -0.6, 0.6)), start - 1, start + 1));
+      } else if(h.axis === 'y'){
+        if(S.drop.x > 110 || (S.drop.x > 20 && vy > 650)) close(vy);
+        else S.drop.v = vy;
+      } else { // a tap: on the next poster goes there, beside everything puts it back
+        const hit = document.elementsFromPoint(e.clientX, e.clientY).map(el => el.closest('.look-poster, .look-ticket')).find(Boolean);
+        const id = hit && [...S.slides].find(([, s]) => s.poster === hit || s.ticket === hit);
+        hint.classList.remove('on');
+        if(!id){ if(!moving()) close(); }
+        else go(order.findIndex(m => String(m.id) === id[0]));
+      }
+    }
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(type => look.addEventListener(type, letGo));
+    look.addEventListener('wheel', (e) => e.preventDefault(), { passive: false });
+    look.addEventListener('click', (e) => {
+      const edit = e.target.closest('[data-edit]'), del = e.target.closest('[data-del]'), step = e.target.closest('[data-step]');
+      if(!S || !S.near.to) return;
+      if((edit || del) && moving()) return;
+      if(step) go(current() + Number(step.dataset.step));
+      else if(e.target.closest('.look-close')) close();
+      else if(del) removeMovie(del.dataset.del);
+      else if(edit){ // the form is on another tab, so it does not go back to its place first
+        const leave = look.cloneNode(true);
+        gone();
+        if(!calmMotion()){
+          leave.removeAttribute('role');
+          leave.inert = true;
+          document.body.append(leave);
+          leave.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, easing: 'ease-in', fill: 'forwards' }).finished.then(() => leave.remove(), () => leave.remove());
+        }
+        startEdit(edit.dataset.edit);
+      }
+    });
+    document.addEventListener('keydown', (e) => {
+      if(!S || !S.near.to) return;
+      if(e.key === 'Escape') close();
+      else if(e.key === 'ArrowRight' || e.key === 'ArrowLeft') go(current() + (e.key === 'ArrowRight' ? 1 : -1));
+      else if(!/^(ArrowUp|ArrowDown|PageUp|PageDown|Home|End)$/.test(e.key)) return;
+      e.preventDefault(); // the page behind it stays where it is
+    });
+    window.addEventListener('resize', () => { if(!S) return; S.hand = null; size(); wake(); });
+
+    // The first poster that is opened shows how it moves: a small nudge to the side, and a few words until they are not needed
+    function teach(){
+      if(storeOff || store.getItem(LS_LOOKED)) return;
+      remember(LS_LOOKED, '1');
+      const swipe = window.matchMedia('(pointer: coarse)').matches;
+      hint.textContent = order.length < 2 ? 'Pull down to put it back' : swipe ? 'Swipe for more, pull down to put it back' : 'Drag sideways for more, down to put it back';
+      hint.classList.add('on');
+      const open = S;
+      if(order.length > 1 && !calmMotion()) setTimeout(() => {
+        if(S !== open || S.hand || !S.near.to || S.page.to !== S.page.x) return;
+        S.page.v = S.page.to < order.length - 1 ? 2.6 : -2.6;
+        wake();
+      }, 900);
+    }
+
+    return { draw, shown, regroup, mark, bringBack, spotOf, close, isOpen: () => Boolean(S && S.near.to) };
   })();
 
   // ===== The ticket tear: adding a stub tears it off a ticket =====
@@ -3985,15 +4511,6 @@
     return el;
   }
 
-  // Opening Wrapped adds a step to the browser's history, so a phone's back button closes it instead of leaving the
-  // app. Closing it any other way takes that step back out.
-  let leavingWrapped = false;
-  const onWrappedStep = () => Boolean(history.state && history.state.wrapped);
-  window.addEventListener('popstate', () => {
-    if(!leavingWrapped){ closeWrapped(); return; }
-    leavingWrapped = false;
-    if(wrapped) history.pushState({ wrapped: true }, ''); // opened again before the step was gone
-  });
   function openWrapped(year){
     const years = wrappedYears(loadMovies());
     if(!years.length) return;
@@ -4007,7 +4524,7 @@
       el.hidden = false;
       document.documentElement.classList.add('wrapped-open');
       terrainStart(pace);
-      if(!leavingWrapped && !onWrappedStep()) history.pushState({ wrapped: true }, '');
+      openStep('wrapped');
     } else terrain.pace = pace;
     showWrappedSlide(0);
     wrappedGrowsFromCard();
@@ -4029,7 +4546,7 @@
     wrapped = null;
     btnLandRun();
     if($('wrappedBtn')) $('wrappedBtn').focus({ preventScroll: true });
-    if(onWrappedStep() && !leavingWrapped){ leavingWrapped = true; history.back(); }
+    closeStep();
   }
 
   function showWrappedSlide(i){
