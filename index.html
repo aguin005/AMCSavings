@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-build="28">
+<html lang="en" data-build="29">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -26,7 +26,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- Whenever app.js or style.css changes, bump data-build above, both ?v= values and BUILD at the top of app.js
      to the same new number, so browsers never run a fresh page with an old cached file or the reverse -->
-<link rel="stylesheet" href="style.css?v=28">
+<link rel="stylesheet" href="style.css?v=29">
 <script>
   // Runs synchronously before first paint so returning dark-mode visitors
   // don't see a flash of the light theme while app.js (deferred) loads.
@@ -92,6 +92,7 @@
         <path d="M1 1 Q179 21 357 1 L357 199 Q179 179 1 199 Z" fill="url(#screenFill)"/>
         <path d="M1 1 Q179 21 357 1 L357 199 Q179 179 1 199 Z" fill="url(#screenLight)" stroke="url(#screenRim)" stroke-width="1" vector-effect="non-scaling-stroke"/>
       </svg>
+      <div class="year-film" aria-hidden="true"></div>
       <div class="eyebrow" id="headlineKick">Your savings</div>
       <div class="headline-wrap" id="headlineWrap" data-trend="none">
         <div class="trend-art" aria-hidden="true">
@@ -120,10 +121,29 @@
           <span class="money" style="--x:84%;--y:76%;--d:3.8s;--s:21px;--t:4.1s">$</span>
           <span class="money" style="--x:91%;--y:52%;--d:1.1s;--s:16px;--t:5.2s">$</span>
         </div>
+        <!-- The real year, shown while a finger holds the screen and slides: app.js draws it -->
+        <div class="year-art" aria-hidden="true">
+          <div class="year-zero"></div>
+          <svg class="year-chart" viewBox="0 0 600 200" preserveAspectRatio="none"><path class="trend-line" vector-effect="non-scaling-stroke"/></svg>
+          <div class="year-so-far">
+            <svg class="year-chart" viewBox="0 0 600 200" preserveAspectRatio="none">
+              <defs>
+                <linearGradient id="yearFill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" stop-color="currentColor" stop-opacity="0.28"/>
+                  <stop offset="1" stop-color="currentColor" stop-opacity="0"/>
+                </linearGradient>
+              </defs>
+              <path class="trend-area"/>
+              <path class="trend-line" vector-effect="non-scaling-stroke"/>
+            </svg>
+          </div>
+          <span class="year-dot"></span>
+        </div>
         <div id="headlineNumber" class="headline-number">$0</div>
       </div>
       <div class="headline-sub" id="headlineSub">log a movie to get started</div>
       <div id="headlineCalc" class="headline-calc"></div>
+      <div class="screen-hint" aria-hidden="true">Hold and slide to replay your year</div>
     </div>
     <div class="stat-row">
       <div class="stat"><span class="num" id="statMovies">0</span><span class="lbl">Movies Logged</span></div>
@@ -140,9 +160,10 @@
   </div>
 
   <!-- On a phone the page is split into tabs (the bar at the bottom); this names the tab on all but Home -->
-  <div class="tab-head" aria-hidden="true">
-    <div class="tab-head-eyebrow">A-List Savings</div>
-    <div class="tab-head-title" id="tabTitle"></div>
+  <div class="tab-head">
+    <div class="tab-head-eyebrow" aria-hidden="true">A-List Savings</div>
+    <div class="tab-head-title" id="tabTitle" aria-hidden="true"></div>
+    <button type="button" class="wall-btn" aria-label="Show all posters" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><rect width="6.8" height="9" rx="1.6"/><rect width="6.8" height="9" rx="1.6"/><rect width="6.8" height="9" rx="1.6"/><rect width="6.8" height="9" rx="1.6"/></svg></button>
   </div>
 
   <div class="wrap">
@@ -282,10 +303,13 @@
       </div>
 
       <div class="panel" id="stubsPanel" data-tab="stubs">
+        <!-- Stubs or posters: on a phone this button is beside the menu (in .tab-head) -->
+        <button type="button" class="wall-btn" aria-label="Show all posters" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><rect width="6.8" height="9" rx="1.6"/><rect width="6.8" height="9" rx="1.6"/><rect width="6.8" height="9" rx="1.6"/><rect width="6.8" height="9" rx="1.6"/></svg></button>
         <h2>Ticket Stubs</h2>
         <div id="stubList" class="stub-list">
           <div class="empty-state">No movies logged yet. Add your first ticket stub in the Box Office Window.</div>
         </div>
+        <div id="stubWall" class="wall"></div>
       </div>
     </div>
   </div>
@@ -311,6 +335,6 @@
     </button>
   </nav>
 
-<script src="app.js?v=28" defer></script>
+<script src="app.js?v=29" defer></script>
 </body>
 </html>

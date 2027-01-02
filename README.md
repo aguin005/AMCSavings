@@ -52,6 +52,8 @@ The icon appears on your Home Screen as **A-List**. iPad works the same way.
 ### Know if A-List pays off
 The big number on the cinema screen at the top is what your movies would have cost at the box office, minus what you've paid for A-List. It glows blue and climbs when you're ahead, and turns orange and falls when you're behind, with how many more movies it would take to break even. Under it: movies logged, hours watched, ticket value and subscription paid.
 
+Hold the screen and slide to replay your year: the line becomes your real one, every total shows what it was on the day under your finger, and the last movie you had seen by then is on the screen. Let go and it springs back to today.
+
 ### Log a movie in seconds
 Search any title to fill in its poster, director, runtime, genres and rating. Pick your theater from the ones you've been to, tap in the showtime, and type the seat straight from your ticket ("F12" works). Add the ticket price, then pick the convenience fee you skipped the same way as the showtime: your usual fees come first, then common amounts, or type any other amount. Tap **Add Ticket Stub** and the movie's ticket appears, with its poster, date, showtime and price. Drag its red stub down to tear it off. The ticket waits until you do, so a tap beside it never makes it disappear. A tearing sound plays as it rips; you can turn it off in the ☰ menu.
 
@@ -59,6 +61,9 @@ Search any title to fill in its poster, director, runtime, genres and rating. Pi
 A full-screen story of your year at the movies, like Spotify Wrapped. Each slide is a glowing contour map shaped by your data: your weeks rise as hills, your months as a mountain range, your home theater as the tallest peak and your genres as islands. Tap anywhere and the lines ripple out from your finger.
 
 It covers how many movies you saw, what A-List saved you, your opening night (the first movie of your year), your biggest month and longest streak, your showtime, home theater and seat, your top genre, your top director with a trading card for each of their movies you saw, your movie twin (the movie most like your year) and your movie personality, such as The Steady Moonlighter or The Hometown Premiere Chaser. It ends with a summary card you can save as a picture and share to your stories.
+
+### Your wall of posters
+Tap the button beside the ☰ menu on the Stubs tab and your ticket stubs fold into a wall with every poster at once. Tap a poster and it opens into its ticket, where you can edit or remove it: swipe for the next movie, pull it down to put it back. A movie without a poster gets a ticket with its title on it. The app remembers which view you chose.
 
 ### Savings by Month
 See which months you came out ahead and which ones your membership cost more than your tickets. Tap a month for its tickets, its membership bill, your running total for the year, and the movies you saw.
@@ -82,6 +87,8 @@ On a phone the app is split into four tabs along the bottom: **Home** (your savi
 
 ## What's new
 
+- **Replay your year:** hold the big screen on Home and slide back through the last 12 months. The line, the savings and the four totals show any day you stop on, with that movie's poster on the screen.
+- **Your wall of posters:** the button beside the menu on the Stubs tab shows every poster at once, and a poster opens into its ticket.
 - **Everything moves:** buttons give under your finger, menus open from the button you tapped, and a tab slides in from its own side. When you add a movie, the torn ticket drops into the **Stubs** tab and your savings roll to their new total. Remove a stub and the others close the gap, tap a month and its panel opens under the chart, change the year and the bars grow from where they were. Wrapped opens out of its card. With Reduce Motion on, everything simply changes in place.
 - **Fixes:** a mistyped year can no longer stop the app from loading. Breaking even exactly now says so, and the count of movies left to break even is right to the cent. Merging a backup keeps this device's billing periods, totals update when you open the app on a new day, and search results no longer open over the next field.
 - **Polish:** a link to the app now shows a preview card when you share it. When you're behind, the screen tells you how many more movies would break even. Movies by Month lights up only your busiest month, the smallest labels are larger and easier to read, fades are smoother, and the Home title lines up with the other tabs.
@@ -137,7 +144,7 @@ python3 -m http.server 8000
 
 ### Testing
 
-Run `node tests/run.mjs`, which needs Node and Playwright with Chromium, installed in the project or globally. Add a word to run only the suites whose file name contains it, as in `node tests/run.mjs money`. The suites cover logging a movie, movie search, the theater, showtime and fee pickers, billing and savings, the stats charts, ticket stubs and backups, the fonts, Wrapped, the phone tabs and the menu, and what moves.
+Run `node tests/run.mjs`, which needs Node and Playwright with Chromium, installed in the project or globally. Add a word to run only the suites whose file name contains it, as in `node tests/run.mjs money`. The suites cover logging a movie, movie search, the theater, showtime and fee pickers, billing and savings, the stats charts, ticket stubs and backups, the fonts, Wrapped, the phone tabs and the menu, what moves, replaying the year on the big screen, and the wall of posters.
 
 Whenever `app.js` or `style.css` changes, bump these to the same new number so phones never mix an old cached file with a new one:
 - `data-build` on the `<html>` tag in `index.html`
