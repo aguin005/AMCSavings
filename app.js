@@ -2553,30 +2553,40 @@
       const d = parseDate(m.date);
       return d ? `${MONTH_LABELS[d.getMonth()]}${d.getFullYear() === new Date().getFullYear() ? '' : ` ${d.getFullYear()}`}` : 'No date';
     }
-    // Hangs what is new, takes down what is gone, and leaves the rest where it is
-    function hang(eager = 0){
+    // Hangs what is new, takes down what is gone, and leaves the rest where it is. The first screenful hangs at once,
+    // the rest of a big wall a few at a time
+    let hanging = 0;
+    function hang(eager = 0, wait = 0){
+      clearTimeout(hanging);
       const movies = new Set(order.map(m => String(m.id))), up = new Map();
       [...grid.children].forEach(el => { if(movies.has(el.dataset.id)) up.set(el.dataset.id, el); else el.remove(); });
-      let month = '';
-      order.forEach((m, i) => {
-        const name = monthOf(m), label = name === month ? '' : name, drawnFrom = JSON.stringify([m.title, m.posterPath, m.date]);
-        let el = up.get(String(m.id));
-        if(!el || el.drawnFrom !== drawnFrom){
-          const old = el, title = m.title || 'Untitled', day = fmtDay(m.date, true);
-          el = document.createElement('div');
-          el.className = 'wall-spot';
-          el.dataset.id = m.id;
-          el.innerHTML = `<span class="wall-month"></span><button type="button" aria-label="${escapeAttr(day ? `${title}, ${day}` : title)}">${posterFace(m, i >= eager)}</button>`;
-          el.drawnFrom = drawnFrom;
-          watchPictures(el, () => { el.drawnFrom = ''; }); // the next redraw tries again
-          if(old) old.replaceWith(el);
+      let i = 0;
+      const more = (until) => {
+        for(; i < order.length; i++){
+          const m = order[i], name = monthOf(m), label = i && name === monthOf(order[i - 1]) ? '' : name, drawnFrom = JSON.stringify([m.title, m.posterPath, m.date]);
+          let el = up.get(String(m.id));
+          if(!el || el.drawnFrom !== drawnFrom){
+            if(i >= until) break;
+            const old = el;
+            el = spotFor(m, i >= eager);
+            el.drawnFrom = drawnFrom;
+            if(old) old.replaceWith(el);
+          }
+          if(el.firstChild.textContent !== label) el.firstChild.textContent = label;
+          if(grid.children[i] !== el) grid.insertBefore(el, grid.children[i] || null);
         }
-        month = name;
-        if(el.firstChild.textContent !== label) el.firstChild.textContent = label;
-        if(grid.children[i] !== el) grid.insertBefore(el, grid.children[i] || null);
-      });
-      measure();
-      mark();
+        if(i < order.length) hanging = setTimeout(() => more(i + 30), until === 60 ? wait : 0);
+        mark();
+      };
+      more(60);
+    }
+    function spotFor(m, lazy){
+      const el = document.createElement('div'), title = m.title || 'Untitled', day = fmtDay(m.date, true);
+      el.className = 'wall-spot';
+      el.dataset.id = m.id;
+      el.innerHTML = `<span class="wall-month"></span><button type="button" aria-label="${escapeAttr(day ? `${title}, ${day}` : title)}">${posterFace(m, lazy)}</button>`;
+      watchPictures(el, () => { el.drawnFrom = ''; }); // the next redraw tries again
+      return el;
     }
     // The titles on paper are sized by the width of a poster
     function measure(){
@@ -2596,7 +2606,8 @@
     function draw(movies){
       order = movies;
       dress();
-      if(shown()) hang(); else grid.textContent = '';
+      if(shown()){ hang(); measure(); }
+      else { clearTimeout(hanging); grid.textContent = ''; }
       if(S) changed();
     }
     // A poster that goes or comes lets the others slide over to their new places
@@ -2619,15 +2630,15 @@
       const high = window.innerHeight, calm = calmMotion();
       // Where every poster is now, also in the middle of a flight
       const places = () => new Map([...(on ? grid : list).children].slice(0, 60).map(el => [el.dataset.id, el.querySelector('button, .stub-poster')]));
-      const was = places(), from = new Map([...was].map(([id, el]) => [id, el.getBoundingClientRect()]));
+      const was = places(), from = new Map([...was].map(([id, el]) => [id, el.getBoundingClientRect()])), sizes = new Map([...was].map(([id, el]) => [id, [el.offsetWidth, el.offsetHeight]]));
       flight.forEach(a => a.cancel());
       flight = [];
-      list.removeAttribute('style');
-      const box = { left: list.offsetLeft, top: list.offsetTop, width: list.offsetWidth };
+      const leaving = [...list.children].slice(0, 60).map(el => [el, el.getBoundingClientRect()]).filter(([, r]) => inSight(r));
       on = !on;
       remember(LS_STUB_VIEW, on ? 'wall' : 'stubs');
-      if(on) hang(50);
+      if(on) hang(50, 700);
       else {
+        clearTimeout(hanging);
         list.querySelectorAll('img').forEach((img, i) => { if(i < 50) img.loading = 'eager'; }); // they are on the wall already
         drawStubsLater(50);
       }
@@ -2637,29 +2648,38 @@
       if(calm){ begin(on ? grid : list, [{ opacity: 0 }, { opacity: 1 }], { duration: 160 }); return; }
       clearTimeout(landed);
       panel.classList.add('flying');
-      landed = setTimeout(() => panel.classList.remove('flying'), 620);
+      landed = setTimeout(() => { panel.classList.remove('flying'); if(!on) grid.textContent = ''; }, 620);
       const moves = [];
       places().forEach((el, id) => {
         const a = from.get(id), b = el.getBoundingClientRect(), seen = b.bottom > -60 && b.top < high + 60;
         if(!a || !a.width || !b.width || (!seen && !inSight(a))) return;
         const top = clamp(a.top, -a.height - 90, high + 90);
-        moves.push([el, was.get(id), b, `translate(${a.left - b.left}px, ${top - b.top}px) scale(${a.width / b.width})`]);
+        moves.push([id, el, was.get(id), b, `translate(${a.left - b.left}px, ${top - b.top}px) scale(${a.width / b.width})`]);
       });
-      moves.forEach(([el, old, b, transform]) => {
+      moves.forEach(([id, el, old, b, transform]) => {
         begin(el, [{ transform, transformOrigin: '0 0', zIndex: 1 }, { transform: 'none', transformOrigin: '0 0', zIndex: 1 }],
           { duration: 440, delay: clamp(Math.round((b.top + b.left * 0.4) / 14), 0, 60), easing: 'cubic-bezier(0.22, 1.12, 0.36, 1)' }); // a small wave from the top left corner
         // Without a picture the two views print the title differently: the one it had fades into the one it gets
         if(el.querySelector('img') || old.querySelector('img')) return;
-        const print = (on ? old : old.firstElementChild).cloneNode(true);
+        const print = (on ? old : old.firstElementChild).cloneNode(true), [width, height] = sizes.get(id);
         print.classList.add('print');
+        print.style.cssText += `; width:${width}px; height:${height}px; --pw:${width}px; transform:scale(${el.offsetWidth / width})`;
         el.append(print);
         const fade = begin(print, [{ opacity: 1 }, { opacity: 0 }], { duration: 240, easing: 'ease-out', fill: 'both' });
         fade.onfinish = fade.oncancel = () => print.remove();
       });
       if(on){ // the paper fades where it was
-        Object.assign(list.style, { display: 'flex', position: 'absolute', left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px` });
-        const fade = begin(list, [{ opacity: 1 }, { opacity: 0 }], { duration: 170, easing: 'ease-out', fill: 'forwards' });
-        fade.onfinish = () => { list.removeAttribute('style'); fade.cancel(); };
+        const sheet = document.createElement('div'), corner = panel.getBoundingClientRect();
+        sheet.className = 'stub-sheet';
+        sheet.inert = true;
+        leaving.forEach(([el, r]) => {
+          const copy = el.cloneNode(true);
+          copy.style.cssText = `position:absolute; left:${r.left - corner.left - panel.clientLeft}px; top:${r.top - corner.top - panel.clientTop}px; width:${r.width}px; height:${r.height}px;`;
+          sheet.append(copy);
+        });
+        panel.append(sheet);
+        const fade = begin(sheet, [{ opacity: 1 }, { opacity: 0 }], { duration: 170, easing: 'ease-out', fill: 'forwards' });
+        fade.onfinish = fade.oncancel = () => sheet.remove();
         grid.querySelectorAll('.wall-month').forEach((el, i) => { if(i < 60 && el.textContent) begin(el, [{ opacity: 0 }, { opacity: 1 }], { duration: 220, delay: 220 }); });
       } else {
         [...list.children].filter(el => inSight(el.getBoundingClientRect())).forEach(el => {
@@ -2668,7 +2688,10 @@
         });
       }
     }
-    buttons.forEach(b => b.addEventListener('click', toggle));
+    buttons.forEach(b => {
+      b.addEventListener('pointerdown', () => { if(!on && order.length) hang(50, 700); }); // made ready while the finger is down
+      b.addEventListener('click', toggle);
+    });
     grid.addEventListener('click', (e) => { const spot = e.target.closest('.wall-spot button'); if(spot) open(spot.parentElement.dataset.id); });
     list.addEventListener('click', (e) => { const poster = e.target.closest('.stub-poster'); if(poster) open(poster.closest('.stub').dataset.id); });
     setTimeout(() => grid.querySelectorAll('img').forEach((img, i) => { if(i < 50) img.loading = 'eager'; }), 1500); // the first screen of a wall that was left open
@@ -2697,7 +2720,7 @@
     function size(){
       const vw = window.innerWidth, vh = window.innerHeight, beside = vh < 480 && vw > vh; // a sideways phone has the ticket beside the poster
       const tall = S.slides.get(S.id).ticket.offsetHeight || 150, room = 184; // a ticket with everything on it
-      const h = beside ? vh - 48 : Math.min(vw > 800 ? 480 : 372, vh - room - 160, vw * 0.62 * 1.5), w = h / 1.5;
+      const h = beside ? vh - 48 : Math.min(vw > 800 ? 480 : 372, vh - room - 168, vw * 0.62 * 1.5), w = h / 1.5;
       const tw = Math.min(358, vw - 32 - (beside ? w + 56 : 0)), left = beside ? (vw - w - 24 - tw) / 2 : (vw - w) / 2;
       const top = beside ? 24 : Math.max(60, (vh - h - tall - 24) / 2 - 12);
       Object.assign(S, { vw, vh, w, h, top, left, beside, tw, gap: beside ? vw : w * 0.93 + 22, out: beside ? tw * 0.6 : tall * 0.8,
@@ -2752,17 +2775,12 @@
       teach();
     }
     function enter(){
-      behind(true);
+      document.documentElement.classList.add('look-open');
       tell();
       openStep('poster');
       shut.focus({ preventScroll: true });
       paint();
       wake();
-    }
-    // The page behind it is out of reach while it is open
-    function behind(away){
-      document.documentElement.classList.toggle('look-open', away);
-      [...document.body.children].forEach(el => { if(el !== look && el !== undoToast) el.inert = away; });
     }
     function close(speed = 0){
       if(!S || !S.near.to) return;
@@ -2777,7 +2795,7 @@
       hint.classList.remove('on');
       S.near.to = 0; S.near.k = 150; S.near.c = 2 * Math.sqrt(150); S.near.v = -clamp(speed / 420, 0, 5);
       if(calmMotion()) S.near.x = 0;
-      behind(false);
+      document.documentElement.classList.remove('look-open');
       if(shown() && place) place.focus({ preventScroll: true });
       closeStep();
       wake();
@@ -2785,7 +2803,7 @@
     function gone(){
       if(!S) return;
       cancelAnimationFrame(S.raf);
-      if(S.near.to){ behind(false); closeStep(); }
+      if(S.near.to){ document.documentElement.classList.remove('look-open'); closeStep(); }
       look.querySelectorAll('.look-poster, .look-ticket').forEach(el => el.remove());
       if(S.hid) S.hid.classList.remove('away');
       S = null;
@@ -2924,7 +2942,7 @@
     });
     function letGo(e){
       const h = S && S.hand;
-      if(!h || e.pointerId !== h.id) return;
+      if(!h || e.pointerId !== h.id || (e.type === 'lostpointercapture' && e.target !== look)) return; // not a poster's
       S.hand = null;
       wake();
       if(e.type !== 'pointerup') return; // a call came in: everything springs back
@@ -2967,7 +2985,11 @@
     });
     document.addEventListener('keydown', (e) => {
       if(!S || !S.near.to) return;
-      if(e.key === 'Escape') close();
+      if(e.key === 'Tab'){ // stays with the open movie, and with Undo while there is something to take back
+        const stops = [look, undoToast].flatMap(el => [...el.querySelectorAll('button')]).filter(b => !b.disabled && !b.closest('[inert], [hidden]'));
+        const at = stops.indexOf(document.activeElement);
+        stops[at < 0 ? 0 : (at + (e.shiftKey ? -1 : 1) + stops.length) % stops.length].focus({ preventScroll: true });
+      } else if(e.key === 'Escape') close();
       else if(e.key === 'ArrowRight' || e.key === 'ArrowLeft') go(current() + (e.key === 'ArrowRight' ? 1 : -1));
       else if(!/^(ArrowUp|ArrowDown|PageUp|PageDown|Home|End)$/.test(e.key)) return;
       e.preventDefault(); // the page behind it stays where it is

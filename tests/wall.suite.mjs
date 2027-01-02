@@ -42,7 +42,7 @@ export default [
     await expect(page.locator('.stub').first()).toBeVisible();
     await expect(spots(page).first()).toBeHidden();
     await expect(page.locator('.print')).toHaveCount(0);
-    expect(await page.locator('#stubList').getAttribute('style') || '').toBe('');
+    await expect(page.locator('.stub-sheet')).toHaveCount(0);
     await page.reload();
     await expect(page.locator('.stub').first()).toBeVisible();
   }],
@@ -53,6 +53,9 @@ export default [
     await page.click('#stubsPanel .wall-btn');
     await spots(page).nth(1).click();
     await expect(title(page)).toHaveText('Reel 2');
+    const reached = []; // Tab goes round the open movie, not the page behind it
+    for(let i = 0; i < 6; i++) reached.push(await page.evaluate(() => document.activeElement.getAttribute('aria-label') || document.activeElement.textContent)), await page.keyboard.press('Tab');
+    expect(reached).toEqual(['Put it back', 'Previous movie', 'Next movie', 'Edit Reel 2', 'Remove Reel 2', 'Put it back']);
     await page.keyboard.press('ArrowRight');
     await expect(title(page)).toHaveText('Reel 3');
     await page.keyboard.press('ArrowRight'); // the last one
@@ -116,11 +119,10 @@ export default [
       await still(page);
       await expect(look(page)).toHaveAttribute('aria-label', 'Reel 7');
       await expect(place).toHaveCSS('visibility', 'hidden'); // it is up here now
-      expect(await page.evaluate(() => document.querySelector('.wrap').inert)).toBe(true);
       await close();
       await expect(look(page), way).toBeHidden();
       await expect(place).toHaveCSS('visibility', 'visible');
-      expect(await page.evaluate(() => [document.querySelector('.wrap').inert, document.querySelectorAll('.look-poster').length])).toEqual([false, 0]);
+      expect(await page.evaluate(() => document.querySelectorAll('.look-poster').length)).toBe(0);
       await expect.poll(() => page.evaluate(() => Boolean(history.state && history.state.poster))).toBe(false);
     }
   }],
@@ -149,6 +151,18 @@ export default [
       await still(page);
       await expect(title(page)).toHaveText('Reel 1');
     }
+    await touch('touchStart', [300, 250]); // and with a real finger it stays under it, then goes on
+    const at = () => page.evaluate(() => Math.max(...[...document.querySelectorAll('.look-poster')].map(el => el.getBoundingClientRect()).filter(r => r.left < 195 && r.right > 60).map(r => r.left)));
+    await touch('touchMove', [290, 250]);
+    await page.waitForTimeout(60);
+    const from = await at();
+    for(let i = 1; i <= 6; i++) await touch('touchMove', [290 - i * 10, 250]);
+    await page.waitForTimeout(60);
+    expect(from - await at()).toBeGreaterThan(40);
+    for(let i = 1; i <= 10; i++) await touch('touchMove', [230 - i * 10, 250]);
+    await touch('touchEnd');
+    await still(page);
+    await expect(title(page)).toHaveText('Reel 2');
     expect(await saved(page)).toHaveLength(5);
   }],
 

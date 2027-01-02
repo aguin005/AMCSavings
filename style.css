@@ -655,7 +655,7 @@
   @media (hover:hover){ .wall-btn:hover{color:var(--red);} }
   .wall-btn svg{width:20px; height:20px; overflow:visible; fill:currentColor;}
   /* Four posters, or the rows they fold back into */
-  .wall-btn rect{rx:1.6px; width:6.8px; height:9px; transition:transform 0.38s cubic-bezier(0.25, 1.15, 0.4, 1), width 0.3s ease, height 0.3s ease;}
+  .wall-btn rect{transition:transform 0.38s cubic-bezier(0.25, 1.15, 0.4, 1), width 0.3s ease, height 0.3s ease;}
   .wall-btn rect:nth-child(1){transform:translate(2px, 0);}
   .wall-btn rect:nth-child(2){transform:translate(11.2px, 0);}
   .wall-btn rect:nth-child(3){transform:translate(2px, 11px);}
@@ -670,7 +670,8 @@
   .wall{display:none; grid-template-columns:repeat(auto-fill, minmax(78px, 1fr)); gap:6px 7px; --pw:66px;}
   .as-wall .wall{display:grid;}
   .as-wall .stub-list{display:none;}
-  .as-wall .stub-list .stub-poster{visibility:hidden;} /* while the paper fades, its poster is already on its way */
+  .stub-sheet{position:absolute; inset:0; pointer-events:none; --notch:var(--surface);} /* the paper that fades as the stubs fold up */
+  .stub-sheet .stub-poster{visibility:hidden;} /* its poster is already on its way */
   .flying .stub{overflow:visible;}
   .flying .stub-poster{z-index:2;}
   .wall-spot{min-width:0;}
@@ -683,7 +684,7 @@
   .paper:has(~ img.there){visibility:hidden; transition:visibility 0s 0.2s;} /* no edge of white around a poster */
   .stub-poster{cursor:pointer;}
   .away{visibility:hidden;}
-  .stub-poster.print, .stub-poster .print{position:absolute; inset:0; width:100%; height:100%; visibility:visible; --pw:64px;}
+  .print{position:absolute !important; inset:auto; left:0; top:0; transform-origin:0 0; visibility:visible !important;} /* the other view's title, fading */
   /* No poster, or not there yet: the ticket's own paper, torn off at the bottom, with the title set as large as it fits */
   .paper{
     position:absolute;
@@ -1833,7 +1834,7 @@
     /* The Stubs tab is already titled Ticket Stubs, and each stub is its own ticket, so no panel around them */
     #stubsPanel > h2{display:none;}
     #stubsPanel{padding:0; background:none; border:0; box-shadow:none;}
-    #stubsPanel .stub-list{--notch:var(--bg);}
+    #stubsPanel :is(.stub-list, .stub-sheet){--notch:var(--bg);}
     /* Stubs or posters: beside the menu button, and made like it */
     #stubsPanel .wall-btn{display:none;}
     .tab-head{position:relative;}
